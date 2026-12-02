@@ -429,8 +429,24 @@ async def cleaner():
         await asyncio.sleep(300)
 
 
+async def api_sendcontact(req):
+    """Haydovchi ma'lumotini yo'lovchining bot chatiga yuboradi (bosib yozish uchun)."""
+    uid, _ = await auth(req, "passenger")
+    try:
+        tid = int((await req.json())["trip_id"])
+    except Exception:
+        return err("Haydovchi tanlanmadi")
+    t = q1("SELECT t.car, t.from_r, t.to_r, t.price, t.driver_id, u.name, u.phone FROM trips t "
+           "JOIN users u ON u.tg_id=t.driver_id WHERE t.id=? AND t.active=1", tid)
+    if not t:
+        return err("Bu yo'l yopilgan", 404)
+    await bot.send_message(uid, f"🚗 <b>{t['car']}</b>\n👤 {mention(t['driver_id'], t['name'])} (ismini bosib yozing)\n"
+                                f"📞 <code>{t['phone']}</code>\n🛣 {t['from_r']} ➜ {t['to_r']}\n💵 {money(t['price'])} (1 kishi)")
+    return web.json_response({"ok": True})
+
+
 async def index(req):
-    return web.FileResponse(os.path.join(HERE, "index.html"))
+    return web.FileResponse(os.path.join(HERE, "index.html"), headers={"Cache-Control": "no-store"})
 
 
 async def main():
@@ -439,7 +455,7 @@ async def main():
     app.add_routes([web.get("/", index), web.get("/api/list", api_list), web.post("/api/post", api_post),
                     web.post("/api/take", api_take), web.post("/api/close", api_close),
                     web.get("/api/driver", api_driver),
-                    web.post("/api/choose", api_choose), web.get("/api/passenger", api_passenger)])
+                    web.post("/api/choose", api_choose), web.post("/api/sendcontact", api_sendcontact), web.get("/api/passenger", api_passenger)])
     runner = web.AppRunner(app)
     await runner.setup()
     await web.TCPSite(runner, "0.0.0.0", int(os.getenv("PORT", 8080))).start()

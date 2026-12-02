@@ -54,6 +54,7 @@ a.btn{display:block;text-align:center;text-decoration:none;border-radius:12px;pa
     <select id="fTo" aria-label="Qayerga"></select>
   </div>
   <div id="list"></div>
+  <p class="sub" style="text-align:center;margin-top:18px">Versiya 3</p>
 </main>
 <button class="primary fab" id="fab" hidden></button>
 
@@ -179,6 +180,9 @@ a.btn{display:block;text-align:center;text-decoration:none;border-radius:12px;pa
         .catch(function(e){ pick.disabled=false; toast(e.message); }); };
       openDet("Haydovchi", [["🚗 Mashina",d.car],["🛣 Yo'nalish",d.from_r+" ➜ "+d.to_r],["👥 Bo'sh o'rin",String(d.seats)],
         ["💵 Narx (1 kishi)",fmt(d.price)+" so'm"],["👤 Haydovchi",d.name],["🕒 E'lon muddati",leftTxt(d.left)]], d, pick);
+      var sb=el("button","ghost","📨 Ma'lumotni botga yuborish"); sb.style.cssText="width:100%;margin-top:10px";
+      sb.onclick=function(){ api("/api/sendcontact",{trip_id:id}).then(function(){ toast("Botga yuborildi ✅ Botni oching"); }).catch(function(e){ toast(e.message); }); };
+      $("dda").appendChild(sb);
     }).catch(function(e){ toast(e.message); load(); });
   }
 

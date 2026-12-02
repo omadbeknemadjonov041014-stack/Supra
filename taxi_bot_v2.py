@@ -38,7 +38,8 @@ CREATE TABLE IF NOT EXISTS orders(id INTEGER PRIMARY KEY AUTOINCREMENT, passenge
   driver_id INTEGER, trip_id INTEGER, rejected TEXT DEFAULT '');
 """)
 db.commit()
-for _t, _c in (("users", "username TEXT"), ("trips", "created_at INTEGER"), ("orders", "created_at INTEGER")):
+for _t, _c in (("users", "username TEXT"), ("trips", "created_at INTEGER"), ("orders", "created_at INTEGER"),
+           ("trips", "from_d TEXT"), ("trips", "to_d TEXT"), ("orders", "from_d TEXT"), ("orders", "to_d TEXT")):
     try:  # eski bazaga yangi ustunlarni qo'shamiz
         db.execute(f"ALTER TABLE {_t} ADD COLUMN {_c}"); db.commit()
     except sqlite3.OperationalError:
@@ -68,6 +69,12 @@ dp = Dispatcher(storage=MemoryStorage())
 def open_kb(text="🚖 Saytni ochish"):
     return InlineKeyboardMarkup(inline_keyboard=[[
         InlineKeyboardButton(text=text, web_app=WebAppInfo(url=SITE_URL))]])
+
+
+def route(x):
+    f = x["from_r"] + (", " + x["from_d"] if x["from_d"] else "")
+    t = x["to_r"] + (", " + x["to_d"] if x["to_d"] else "")
+    return f"{f} ➜ {t}"
 
 
 def find_kb(role):
@@ -123,7 +130,7 @@ async def notify_drivers(oid):
             continue
         try:
             await bot.send_message(t["driver_id"],
-                                   f"🆕 Yangi yo'lovchi: {o['from_r']} ➜ {o['to_r']}, {o['people']} kishi",
+                                   f"🆕 Yangi yo'lovchi: {route(o)}, {o['people']} kishi",
                                    reply_markup=open_kb("📋 Ko'rish va olish"))
         except Exception as e:
             logging.warning(e)
@@ -140,7 +147,7 @@ async def pass_yes(c: CallbackQuery):
     await c.message.edit_text(c.message.html_text + "\n\n✅ <b>Tasdiqlandi.</b> Haydovchi siz bilan bog'lanadi.")
     await bot.send_message(o["driver_id"],
         f"🎉 <b>Yo'lovchi sizni tanladi!</b>\n\n👤 {mention(p['tg_id'], p['name'])}\n📞 <code>{p['phone']}</code>\n"
-        f"👥 {o['people']} kishi\n🛣 {o['from_r']} ➜ {o['to_r']}\n💬 {o['comment'] or '—'}\n\n📍 Yo'lovchi turgan joy 👇")
+        f"👥 {o['people']} kishi\n🛣 {route(o)}\n💬 {o['comment'] or '—'}\n\n📍 Yo'lovchi turgan joy 👇")
     await bot.send_location(o["driver_id"], o["lat"], o["lon"])
     ex("UPDATE trips SET seats=seats-? WHERE id=?", o["people"], o["trip_id"])
     ex("UPDATE trips SET active=0 WHERE id=? AND seats<=0", o["trip_id"])
@@ -218,16 +225,16 @@ async def api_list(req):
         if req.query.get(key):
             cond += f" AND {col}=?"; args.append(req.query[key])
     if u["role"] == "driver":
-        rows = qa("SELECT id, people, from_r, to_r, comment, rejected, created_at FROM orders WHERE status='new'" + cond + " ORDER BY id DESC", *args)
+        rows = qa("SELECT id, people, from_r, to_r, from_d, to_d, comment, rejected, created_at FROM orders WHERE status='new'" + cond + " ORDER BY id DESC", *args)
         items = [{"id": r["id"], "people": r["people"], "from_r": r["from_r"], "to_r": r["to_r"],
-                  "comment": r["comment"], "left": left(r["created_at"])}
+                  "from_d": r["from_d"], "to_d": r["to_d"], "comment": r["comment"], "left": left(r["created_at"])}
                  for r in rows if str(uid) not in r["rejected"].split(",")]
-        mine = q1("SELECT id, car, seats, from_r, to_r, price, created_at FROM trips WHERE driver_id=? AND active=1", uid)
+        mine = q1("SELECT id, car, seats, from_r, to_r, from_d, to_d, price, created_at FROM trips WHERE driver_id=? AND active=1", uid)
     else:
-        rows = qa("SELECT t.id, t.car, t.seats, t.from_r, t.to_r, t.price, t.created_at, u.name FROM trips t "
+        rows = qa("SELECT t.id, t.car, t.seats, t.from_r, t.to_r, t.from_d, t.to_d, t.price, t.created_at, u.name FROM trips t "
                   "JOIN users u ON u.tg_id=t.driver_id WHERE t.active=1 AND t.seats>0" + cond + " ORDER BY t.id DESC", *args)
         items = [dict(r, left=left(r["created_at"])) for r in rows]
-        mine = q1("SELECT id, people, from_r, to_r, comment, status, created_at FROM orders WHERE passenger_id=? "
+        mine = q1("SELECT id, people, from_r, to_r, from_d, to_d, comment, status, created_at FROM orders WHERE passenger_id=? "
                   "AND status IN ('new','offered','requested','confirmed') ORDER BY id DESC", uid)
     m = dict(mine) if mine else None
     if m:
@@ -244,6 +251,7 @@ async def api_post(req):
         assert fr in REGIONS and to in REGIONS and fr != to
     except Exception:
         return err("Ma'lumotlar to'liq emas (yo'nalish va joylashuvni tekshiring)")
+    fd, td = str(d.get("from_d", "")).strip()[:60], str(d.get("to_d", "")).strip()[:60]
     if u["role"] == "driver":
         try:
             seats, price = int(d["seats"]), int("".join(c for c in str(d["price"]) if c.isdigit()))
@@ -252,8 +260,8 @@ async def api_post(req):
         except Exception:
             return err("Mashina, o'rin yoki narx noto'g'ri")
         ex("UPDATE trips SET active=0 WHERE driver_id=?", uid)
-        ex("INSERT INTO trips(driver_id, car, seats, from_r, to_r, lat, lon, price, created_at) VALUES(?,?,?,?,?,?,?,?,?)",
-           uid, car, seats, fr, to, lat, lon, price, int(time.time()))
+        ex("INSERT INTO trips(driver_id, car, seats, from_r, to_r, from_d, to_d, lat, lon, price, created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+           uid, car, seats, fr, to, fd, td, lat, lon, price, int(time.time()))
     else:
         if q1("SELECT 1 FROM orders WHERE passenger_id=? AND status IN ('new','offered','requested')", uid):
             return err("Sizda faol buyurtma bor. Avval uni yoping.")
@@ -261,8 +269,8 @@ async def api_post(req):
             people = int(d["people"]); assert 1 <= people <= 8
         except Exception:
             return err("Odam soni noto'g'ri")
-        cur = ex("INSERT INTO orders(passenger_id, people, from_r, to_r, lat, lon, comment, created_at) VALUES(?,?,?,?,?,?,?,?)",
-                 uid, people, fr, to, lat, lon, str(d.get("comment", ""))[:300], int(time.time()))
+        cur = ex("INSERT INTO orders(passenger_id, people, from_r, to_r, from_d, to_d, lat, lon, comment, created_at) VALUES(?,?,?,?,?,?,?,?,?,?)",
+                 uid, people, fr, to, fd, td, lat, lon, str(d.get("comment", ""))[:300], int(time.time()))
         asyncio.create_task(notify_drivers(cur.lastrowid))
     return web.json_response({"ok": True})
 
@@ -289,7 +297,7 @@ async def api_take(req):
         [InlineKeyboardButton(text="🚫 Buyurtmani bekor qilish", callback_data=f"cancel:{oid}")]])
     await bot.send_message(o["passenger_id"],
         f"👤 Haydovchi: {mention(d['tg_id'], d['name'])}\n📞 Telefon: <code>{d['phone']}</code>\n"
-        f"🚗 Mashina: {t['car']}\n👥 Bo'sh o'rin: {t['seats']}\n🛣 {t['from_r']} ➜ {t['to_r']}\n"
+        f"🚗 Mashina: {t['car']}\n👥 Bo'sh o'rin: {t['seats']}\n🛣 {route(t)}\n"
         f"💵 Narx: {money(t['price'])} (1 kishi)\n📍 Hozirgi manzili: yuqoridagi lokatsiya\n\n"
         "<b>Siz shu haydovchini tanladingizmi?</b>", reply_markup=kb)
     return web.json_response({"ok": True})
@@ -312,7 +320,7 @@ async def api_driver(req):
         tid = int(req.query.get("id", 0))
     except ValueError:
         tid = 0
-    t = q1("SELECT t.id, t.car, t.seats, t.from_r, t.to_r, t.price, t.created_at, u.name, u.phone, u.username FROM trips t "
+    t = q1("SELECT t.id, t.car, t.seats, t.from_r, t.to_r, t.from_d, t.to_d, t.price, t.created_at, u.name, u.phone, u.username FROM trips t "
            "JOIN users u ON u.tg_id=t.driver_id WHERE t.id=? AND t.active=1", tid)
     if not t:
         return err("Bu yo'l yopilgan yoki topilmadi", 404)
@@ -325,7 +333,7 @@ async def api_passenger(req):
         oid = int(req.query.get("id", 0))
     except ValueError:
         oid = 0
-    o = q1("SELECT o.id, o.people, o.from_r, o.to_r, o.comment, o.created_at, u.name, u.phone, u.username FROM orders o "
+    o = q1("SELECT o.id, o.people, o.from_r, o.to_r, o.from_d, o.to_d, o.comment, o.created_at, u.name, u.phone, u.username FROM orders o "
            "JOIN users u ON u.tg_id=o.passenger_id WHERE o.id=? AND o.status='new'", oid)
     if not o:
         return err("Bu buyurtma olingan yoki bekor qilingan", 404)
@@ -360,7 +368,7 @@ async def api_choose(req):
         InlineKeyboardButton(text="❌ Rad etish", callback_data=f"rej:{o['id']}")]])
     await bot.send_message(t["driver_id"],
         f"🙋 <b>Yo'lovchi sizni tanladi!</b> (#{o['id']})\n\n👤 {mention(p['tg_id'], p['name'])}\n"
-        f"📞 <code>{p['phone']}</code>\n👥 {o['people']} kishi\n🛣 {o['from_r']} ➜ {o['to_r']}\n"
+        f"📞 <code>{p['phone']}</code>\n👥 {o['people']} kishi\n🛣 {route(o)}\n"
         f"💬 {o['comment'] or '—'}", reply_markup=kb)
     await bot.send_location(t["driver_id"], o["lat"], o["lon"])
     return web.json_response({"ok": True})
@@ -382,7 +390,7 @@ async def drv_accept(c: CallbackQuery):
     await c.message.edit_text(c.message.html_text + "\n\n✅ <b>Qabul qildingiz.</b> Yo'lovchi bilan bog'laning.")
     await bot.send_message(o["passenger_id"],
         f"🎉 <b>Haydovchi buyurtmangizni qabul qildi!</b>\n\n👤 {mention(d['tg_id'], d['name'])}\n"
-        f"📞 <code>{d['phone']}</code>\n🚗 {t['car']}\n🛣 {t['from_r']} ➜ {t['to_r']}\n"
+        f"📞 <code>{d['phone']}</code>\n🚗 {t['car']}\n🛣 {route(t)}\n"
         f"💵 {money(t['price'])} (1 kishi)\n📍 Haydovchining hozirgi joyi 👇")
     await bot.send_location(o["passenger_id"], t["lat"], t["lon"])
     await c.answer()
@@ -436,12 +444,12 @@ async def api_sendcontact(req):
         tid = int((await req.json())["trip_id"])
     except Exception:
         return err("Haydovchi tanlanmadi")
-    t = q1("SELECT t.car, t.from_r, t.to_r, t.price, t.driver_id, u.name, u.phone FROM trips t "
+    t = q1("SELECT t.car, t.from_r, t.to_r, t.from_d, t.to_d, t.price, t.driver_id, u.name, u.phone FROM trips t "
            "JOIN users u ON u.tg_id=t.driver_id WHERE t.id=? AND t.active=1", tid)
     if not t:
         return err("Bu yo'l yopilgan", 404)
     await bot.send_message(uid, f"🚗 <b>{t['car']}</b>\n👤 {mention(t['driver_id'], t['name'])} (ismini bosib yozing)\n"
-                                f"📞 <code>{t['phone']}</code>\n🛣 {t['from_r']} ➜ {t['to_r']}\n💵 {money(t['price'])} (1 kishi)")
+                                f"📞 <code>{t['phone']}</code>\n🛣 {route(t)}\n💵 {money(t['price'])} (1 kishi)")
     return web.json_response({"ok": True})
 
 

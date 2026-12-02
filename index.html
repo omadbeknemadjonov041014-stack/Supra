@@ -54,7 +54,7 @@ a.btn{display:block;text-align:center;text-decoration:none;border-radius:12px;pa
     <select id="fTo" aria-label="Qayerga"></select>
   </div>
   <div id="list"></div>
-  <p class="sub" style="text-align:center;margin-top:18px">Versiya 3</p>
+  <p class="sub" style="text-align:center;margin-top:18px">Versiya 4</p>
 </main>
 <button class="primary fab" id="fab" hidden></button>
 
@@ -63,8 +63,10 @@ a.btn{display:block;text-align:center;text-decoration:none;border-radius:12px;pa
   <div data-r="driver"><label for="car">Mashina nomi va rangi</label><input id="car" placeholder="Chevrolet Cobalt, oq"></div>
   <div data-r="driver"><label for="seats">Bo'sh o'rinlar</label><select id="seats"></select></div>
   <div data-r="passenger"><label for="people">Necha kishi</label><select id="people"></select></div>
-  <label for="from">Qayerdan</label><select id="from"></select>
-  <label for="to">Qayerga</label><select id="to"></select>
+  <label for="from">Qayerdan (viloyat)</label><select id="from"></select>
+  <label for="fd">Qaysi tuman yoki shahardan</label><select id="fd"></select><input id="fdm" placeholder="Joy nomini yozing" hidden style="margin-top:6px">
+  <label for="to">Qayerga (viloyat)</label><select id="to"></select>
+  <label for="td">Qaysi tuman yoki shaharga</label><select id="td"></select><input id="tdm" placeholder="Joy nomini yozing" hidden style="margin-top:6px">
   <div data-r="driver"><label for="price">Narx, 1 kishi uchun (so'm)</label><input id="price" inputmode="numeric" placeholder="150000"></div>
   <div data-r="passenger"><label for="comment">Izoh (ixtiyoriy)</label><textarea id="comment" rows="2" placeholder="Yukim bor, ertalab 7 da..."></textarea></div>
   <label>Hozirgi joylashuv</label>
@@ -84,6 +86,7 @@ a.btn{display:block;text-align:center;text-decoration:none;border-radius:12px;pa
   var S = { role:null, regions:[], pos:null };
   var STATUS = { "new":"Haydovchi qidirilmoqda", requested:"Tanlangan haydovchi javobini kutmoqda (botni tekshiring)", offered:"Haydovchi javobingizni kutmoqda (botni tekshiring)", confirmed:"Tasdiqlangan" };
 
+  function rt(x){ return x.from_r+(x.from_d?", "+x.from_d:"")+" ➜ "+x.to_r+(x.to_d?", "+x.to_d:""); }
   function fmt(n){ return String(n).replace(/\B(?=(\d{3})+(?!\d))/g," "); }
   function toast(t){ var e=$("toast"); e.textContent=t; e.style.display="block"; clearTimeout(toast.t); toast.t=setTimeout(function(){e.style.display="none";},3200); }
   function api(path, body){
@@ -121,7 +124,7 @@ a.btn{display:block;text-align:center;text-decoration:none;border-radius:12px;pa
     var c=el("div","mine"); var drv=S.role==="driver";
     if(drv || m.status!=="confirmed") c.appendChild(el("div","ttl",leftTxt(m.left)));
     c.appendChild(el("b","",drv ? "Mening yo'lim" : "Mening buyurtmam"));
-    c.appendChild(el("div","", m.from_r+" ➜ "+m.to_r));
+    c.appendChild(el("div","", rt(m)));
     c.appendChild(el("div","", drv ? m.car+" · "+m.seats+" o'rin · "+fmt(m.price)+" so'm" : m.people+" kishi · "+(STATUS[m.status]||"")));
     var b=el("button","ghost", drv ? "Yo'lni yopish" : "Buyurtmani bekor qilish");
     b.onclick=function(){ api("/api/close",{}).then(function(){ toast("Yopildi"); load(); }).catch(function(e){ toast(e.message); }); };
@@ -136,7 +139,7 @@ a.btn{display:block;text-align:center;text-decoration:none;border-radius:12px;pa
       c.appendChild(el("div","ttl",leftTxt(it.left)));
       if(S.role==="driver"){
         c.onclick=function(){ showPassenger(it.id); };
-        c.appendChild(el("div","route", it.from_r+" ➜ "+it.to_r));
+        c.appendChild(el("div","route", rt(it)));
         c.appendChild(el("div","meta","👥 "+it.people+" kishi"));
         if(it.comment) c.appendChild(el("div","meta","💬 "+it.comment));
         var b=el("button","primary","✅ Buyurtmani olish");
@@ -145,7 +148,7 @@ a.btn{display:block;text-align:center;text-decoration:none;border-radius:12px;pa
       } else {
         c.onclick=function(){ showDriver(it.id); };
         c.appendChild(el("span","price", fmt(it.price)+" so'm"));
-        c.appendChild(el("div","route", it.from_r+" ➜ "+it.to_r));
+        c.appendChild(el("div","route", rt(it)));
         c.appendChild(el("div","meta","🚗 "+it.car));
         c.appendChild(el("div","meta","👤 "+it.name+" · bo'sh o'rin: "+it.seats));
       }
@@ -178,7 +181,7 @@ a.btn{display:block;text-align:center;text-decoration:none;border-radius:12px;pa
       var pick=el("button","primary","✅ Shu haydovchini tanlash"); pick.style.width="100%";
       pick.onclick=function(){ pick.disabled=true; api("/api/choose",{trip_id:id}).then(function(){ $("dd").close(); toast("So'rov haydovchiga yuborildi. Javobini botda kuting."); load(); })
         .catch(function(e){ pick.disabled=false; toast(e.message); }); };
-      openDet("Haydovchi", [["🚗 Mashina",d.car],["🛣 Yo'nalish",d.from_r+" ➜ "+d.to_r],["👥 Bo'sh o'rin",String(d.seats)],
+      openDet("Haydovchi", [["🚗 Mashina",d.car],["🛣 Yo'nalish",rt(d)],["👥 Bo'sh o'rin",String(d.seats)],
         ["💵 Narx (1 kishi)",fmt(d.price)+" so'm"],["👤 Haydovchi",d.name],["🕒 E'lon muddati",leftTxt(d.left)]], d, pick);
       var sb=el("button","ghost","📨 Ma'lumotni botga yuborish"); sb.style.cssText="width:100%;margin-top:10px";
       sb.onclick=function(){ api("/api/sendcontact",{trip_id:id}).then(function(){ toast("Botga yuborildi ✅ Botni oching"); }).catch(function(e){ toast(e.message); }); };
@@ -190,7 +193,7 @@ a.btn{display:block;text-align:center;text-decoration:none;border-radius:12px;pa
     api("/api/passenger?id="+id).then(function(d){
       var take=el("button","primary","✅ Buyurtmani olish"); take.style.width="100%";
       take.onclick=function(){ takeOrder(id,take); };
-      openDet("Yo'lovchi", [["👤 Yo'lovchi",d.name],["🛣 Yo'nalish",d.from_r+" ➜ "+d.to_r],["👥 Odam soni",String(d.people)],
+      openDet("Yo'lovchi", [["👤 Yo'lovchi",d.name],["🛣 Yo'nalish",rt(d)],["👥 Odam soni",String(d.people)],
         ["💬 Izoh",d.comment||"—"],["🕒 Buyurtma muddati",leftTxt(d.left)]], d, take);
     }).catch(function(e){ toast(e.message); load(); });
   }
@@ -221,8 +224,20 @@ a.btn{display:block;text-align:center;text-decoration:none;border-radius:12px;pa
     });
   }
 
+  var D = {"Toshkent shahri": "Bektemir,Chilonzor,Mirobod,Mirzo Ulug'bek,Olmazor,Sergeli,Shayxontohur,Uchtepa,Yakkasaroy,Yashnobod,Yunusobod,Yangihayot", "Toshkent viloyati": "Nurafshon sh.,Angren sh.,Bekobod sh.,Chirchiq sh.,Olmaliq sh.,Ohangaron sh.,Yangiyo'l sh.,Bekobod t.,Bo'stonliq,Bo'ka,Chinoz,Qibray,Ohangaron t.,Oqqo'rg'on,Parkent,Piskent,Quyi Chirchiq,O'rta Chirchiq,Yangiyo'l t.,Yuqori Chirchiq,Zangiota,Toshkent t.", "Andijon": "Andijon sh.,Xonobod sh.,Andijon t.,Asaka,Baliqchi,Bo'z,Buloqboshi,Izboskan,Jalaquduq,Marhamat,Oltinko'l,Paxtaobod,Qo'rg'ontepa,Shahrixon,Ulug'nor,Xo'jaobod", "Buxoro": "Buxoro sh.,Kogon sh.,Buxoro t.,G'ijduvon,Jondor,Kogon t.,Olot,Peshku,Qorako'l,Qorovulbozor,Romitan,Shofirkon,Vobkent", "Farg'ona": "Farg'ona sh.,Marg'ilon sh.,Qo'qon sh.,Quvasoy sh.,Beshariq,Bog'dod,Buvayda,Dang'ara,Farg'ona t.,Furqat,O'zbekiston,Oltiariq,Qo'shtepa,Quva,Rishton,So'x,Toshloq,Uchko'prik,Yozyovon", "Jizzax": "Jizzax sh.,Arnasoy,Baxmal,Do'stlik,Forish,G'allaorol,Sh. Rashidov,Mirzacho'l,Paxtakor,Yangiobod,Zafarobod,Zarbdor,Zomin", "Xorazm": "Urganch sh.,Xiva sh.,Bog'ot,Gurlan,Hazorasp,Qo'shko'pir,Shovot,Urganch t.,Xiva t.,Xonqa,Yangiariq,Yangibozor,Tuproqqal'a", "Namangan": "Namangan sh.,Chortoq,Chust,Davlatobod,Kosonsoy,Mingbuloq,Namangan t.,Norin,Pop,To'raqo'rg'on,Uchqo'rg'on,Uychi,Yangiqo'rg'on", "Navoiy": "Navoiy sh.,Zarafshon sh.,Karmana,Konimex,Navbahor,Nurota,Qiziltepa,Tomdi,Uchquduq,Xatirchi,Yangirabot", "Qashqadaryo": "Qarshi sh.,Shahrisabz sh.,Chiroqchi,Dehqonobod,G'uzor,Kasbi,Kitob,Ko'kdala,Koson,Mirishkor,Muborak,Nishon,Qamashi,Qarshi t.,Shahrisabz t.,Yakkabog'", "Samarqand": "Samarqand sh.,Kattaqo'rg'on sh.,Bulung'ur,Ishtixon,Jomboy,Kattaqo'rg'on t.,Narpay,Nurobod,Oqdaryo,Paxtachi,Pastdarg'om,Payariq,Qo'shrabot,Samarqand t.,Toyloq,Urgut", "Sirdaryo": "Guliston sh.,Shirin sh.,Yangiyer sh.,Boyovut,Guliston t.,Mirzaobod,Oqoltin,Sardoba,Sayxunobod,Sirdaryo t.,Xovos", "Surxondaryo": "Termiz sh.,Angor,Bandixon,Boysun,Denov,Jarqo'rg'on,Muzrabot,Oltinsoy,Qiziriq,Qumqo'rg'on,Sariosiyo,Sherobod,Sho'rchi,Termiz t.,Uzun", "Qoraqalpog'iston": "Nukus sh.,Taxiatosh sh.,Amudaryo,Beruniy,Bo'zatov,Chimboy,Ellikqal'a,Kegeyli,Mo'ynoq,Nukus t.,Qanliko'l,Qo'ng'irot,Qorao'zak,Shumanay,Taxtako'pir,To'rtko'l,Xo'jayli"};
+  function fillDist(rid, did, mid){
+    var s=$(did), m=$(mid), list=(D[$(rid).value]||"").split(",").filter(Boolean);
+    s.innerHTML=""; m.hidden=true; m.value="";
+    var o=el("option","","Tuman yoki shaharni tanlang"); o.value=""; s.appendChild(o);
+    list.forEach(function(v){ var x=el("option","",v); x.value=v; s.appendChild(x); });
+    var z=el("option","","Boshqa (qo'lda yozish)"); z.value="__m"; s.appendChild(z);
+    s.onchange=function(){ m.hidden = s.value!=="__m"; if(!m.hidden) m.focus(); };
+  }
+  function distVal(did, mid){ var v=$(did).value; return v==="__m" ? $(mid).value.trim().slice(0,60) : v; }
+  $("from").onchange=function(){ fillDist("from","fd","fdm"); };
+  $("to").onchange=function(){ fillDist("to","td","tdm"); };
   $("fFrom").onchange=load; $("fTo").onchange=load;
-  $("fab").onclick=function(){ S.pos=null; $("loc").classList.remove("ok"); $("msg").textContent=""; $("dlg").showModal(); askLoc(); };
+  $("fab").onclick=function(){ fillDist("from","fd","fdm"); fillDist("to","td","tdm"); S.pos=null; $("loc").classList.remove("ok"); $("msg").textContent=""; $("dlg").showModal(); askLoc(); };
   $("dcancel").onclick=function(){ $("dlg").close(); };
   $("loc").onclick=askLoc;
   $("lset").onclick=function(){ var lm=tg&&tg.LocationManager; if(lm) lm.openSettings(); };
@@ -230,7 +245,9 @@ a.btn{display:block;text-align:center;text-decoration:none;border-radius:12px;pa
   $("dok").onclick=function(){
     if(!S.pos){ $("msg").textContent="Avval joylashuvni aniqlang."; return; }
     if($("from").value===$("to").value){ $("msg").textContent="Qayerdan va qayerga bir xil bo'lmasin."; return; }
-    var body={from:$("from").value,to:$("to").value,lat:S.pos.lat,lon:S.pos.lon};
+    var fd=distVal("fd","fdm"), td=distVal("td","tdm");
+    if(!fd||!td){ $("msg").textContent="Tuman yoki shaharni tanlang."; return; }
+    var body={from_d:fd,to_d:td,from:$("from").value,to:$("to").value,lat:S.pos.lat,lon:S.pos.lon};
     if(S.role==="driver"){ body.car=$("car").value; body.seats=$("seats").value; body.price=$("price").value; }
     else { body.people=$("people").value; body.comment=$("comment").value; }
     api("/api/post",body).then(function(){ $("dlg").close(); toast("E'lon qilindi ✅"); load(); }).catch(function(e){ $("msg").textContent=e.message; });

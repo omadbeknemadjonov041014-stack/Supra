@@ -68,6 +68,7 @@ a.btn{display:block;text-align:center;text-decoration:none;border-radius:15px;pa
 .meta{color:var(--muted);font-size:14px;margin-top:6px}
 #toast{position:fixed;top:calc(12px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);background:var(--gold);color:#2a1700;font-weight:800;padding:11px 18px;border-radius:16px;z-index:9;display:none;max-width:90vw;box-shadow:0 8px 24px rgba(0,0,0,.35)}
 .ver{text-align:center;color:var(--muted);font-size:12px;margin-top:20px}
+.chrole{margin-top:12px;padding:8px 14px;font-size:13px;border-radius:999px;background:var(--glass);color:var(--ink);border:1px solid var(--line)}
 [hidden]{display:none!important}
 #splash{position:fixed;inset:0;z-index:99;display:flex;flex-direction:column;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 30%,#18296a,#070b1a 72%);color:#fff;transition:opacity .6s,visibility .6s,transform .6s}
 #splash.hide{opacity:0;visibility:hidden;transform:scale(1.07)}
@@ -120,6 +121,7 @@ a.btn{display:block;text-align:center;text-decoration:none;border-radius:15px;pa
     <p class="kick">SUPRA TAXI</p>
     <h1 id="title">Taksi</h1>
     <p class="sub" id="sub"></p>
+    <button class="chrole" id="chrole" type="button" hidden>🔄 Bo'limni o'zgartirish</button>
     <div class="roadline"></div>
   </header>
   <div id="mine"></div>
@@ -128,7 +130,7 @@ a.btn{display:block;text-align:center;text-decoration:none;border-radius:15px;pa
     <select id="fTo" aria-label="Qayerga"></select>
   </div>
   <div id="list"></div>
-  <p class="ver">Supra Taxi · versiya 5</p>
+  <p class="ver">Supra Taxi · versiya 6</p>
 </main>
 <button class="primary fab" id="fab" hidden></button>
 
@@ -149,6 +151,10 @@ a.btn{display:block;text-align:center;text-decoration:none;border-radius:15px;pa
   <div id="msg" role="alert"></div>
   <div class="row"><button class="ghost" id="dcancel" type="button">Bekor qilish</button><button class="primary" id="dok" type="button">E'lon qilish</button></div>
 </dialog>
+<dialog id="roleDlg"><h2 id="rdt">Siz kimsiz?</h2><p class="meta" id="rdm"></p>
+  <button class="primary" data-role="passenger" type="button" style="width:100%;margin-top:14px">🙋 Yo'lovchiman</button>
+  <button class="ghost" data-role="driver" type="button" style="width:100%;margin-top:10px">🚕 Haydovchiman</button>
+  <div class="row"><button class="ghost" id="rdc" type="button">Yopish</button></div></dialog>
 <dialog id="dd"><h2 id="ddt">Haydovchi</h2><div class="det" id="ddb"></div><div id="dda"></div><div class="row"><button class="ghost" id="ddc" type="button">Yopish</button></div></dialog>
 <div id="toast"></div>
 
@@ -179,7 +185,7 @@ a.btn{display:block;text-align:center;text-decoration:none;border-radius:15px;pa
   function api(path, body){
     var o = { headers:{ "X-Init": (tg && tg.initData) || "", "Content-Type":"application/json" } };
     if (body) { o.method="POST"; o.body=JSON.stringify(body); }
-    return fetch(path, o).then(function(r){ return r.json().then(function(j){ if(!r.ok) throw new Error(j.error||"Xatolik"); return j; }); });
+    return fetch(path, o).then(function(r){ return r.json().then(function(j){ if(!r.ok) throw Object.assign(new Error(j.error||"Xatolik"), {code:j.code}); return j; }); });
   }
   function el(tag, cls, text){ var e=document.createElement(tag); if(cls) e.className=cls; if(text!==undefined) e.textContent=text; return e; }
   function fillSel(id, arr, first){ var s=$(id); s.innerHTML=""; if(first){ var o=el("option","",first); o.value=""; s.appendChild(o);} arr.forEach(function(v){ var o=el("option","",v); o.value=v; s.appendChild(o); }); }
@@ -198,10 +204,11 @@ a.btn{display:block;text-align:center;text-decoration:none;border-radius:15px;pa
         $("sub").textContent = drv ? "Yo'lovchilar ro'yxati. Mosini tanlab, buyurtmani oling." : "Mavjud haydovchilar ro'yxati. O'zingiz ham buyurtma bering.";
         $("fab").textContent = drv ? "🚕 Yo'l e'lon qilish" : "🙋 Buyurtma berish";
         $("dtitle").textContent = drv ? "Yo'l e'lon qilish" : "Buyurtma berish";
-        $("fab").hidden = false;
+        $("fab").hidden = false; $("chrole").hidden = false;
+        document.querySelector(".kick").textContent = "SUPRA TAXI · " + (drv ? "HAYDOVCHI" : "YO'LOVCHI");
       }
       renderMine(d.mine); renderList(d.items);
-    }).catch(function(e){ $("list").innerHTML=""; $("list").appendChild(el("div","empty",e.message)); });
+    }).catch(function(e){ if(e.code==="role"){ showRole(true); return; } $("list").innerHTML=""; $("list").appendChild(el("div","empty",e.message)); });
   }
 
   function leftTxt(s){ var h=Math.floor(s/3600), m=Math.floor(s%3600/60); return "⏳ "+(h?h+" soat ":"")+m+" daq qoldi"; }
@@ -336,6 +343,24 @@ a.btn{display:block;text-align:center;text-decoration:none;border-radius:15px;pa
   $("loc").onclick=askLoc;
   $("lset").onclick=function(){ var lm=tg&&tg.LocationManager; if(lm) lm.openSettings(); };
   $("ddc").onclick=function(){ $("dd").close(); };
+
+  function showRole(force){
+    S.force=force;
+    $("rdt").textContent = force ? "Bo'lim muddati tugadi" : "Bo'limni o'zgartirish";
+    $("rdm").textContent = force ? "24 soat o'tdi. Qaysi bo'limda ishlaysiz?" : "Qaysi bo'limga o'tasiz? Faol e'lon yoki buyurtmangiz yopiladi.";
+    $("rdc").hidden = force;
+    if(!$("roleDlg").open) $("roleDlg").showModal();
+  }
+  document.querySelectorAll("[data-role]").forEach(function(b){
+    b.onclick=function(){
+      api("/api/role",{role:b.dataset.role}).then(function(){
+        S.force=false; $("roleDlg").close(); S.role=null; toast("Bo'lim saqlandi ✅ 24 soat eslab qolinadi"); load();
+      }).catch(function(e){ toast(e.message); });
+    };
+  });
+  $("roleDlg").addEventListener("cancel", function(e){ if(S.force) e.preventDefault(); });
+  $("rdc").onclick=function(){ $("roleDlg").close(); };
+  $("chrole").onclick=function(){ showRole(false); };
   $("dok").onclick=function(){
     if(!S.pos){ $("msg").textContent="Avval joylashuvni aniqlang."; return; }
     if($("from").value===$("to").value){ $("msg").textContent="Qayerdan va qayerga bir xil bo'lmasin."; return; }
@@ -347,7 +372,7 @@ a.btn{display:block;text-align:center;text-decoration:none;border-radius:15px;pa
     api("/api/post",body).then(function(){ $("dlg").close(); toast("E'lon qilindi ✅"); load(); }).catch(function(e){ $("msg").textContent=e.message; });
   };
 
-  load(); setInterval(function(){ if(!$("dlg").open && !$("dd").open) load(); }, 20000);
+  load(); setInterval(function(){ if(!$("dlg").open && !$("dd").open && !$("roleDlg").open) load(); }, 20000);
 })();
 </script>
 </body>

@@ -11,11 +11,11 @@ from urllib.parse import parse_qsl
 from aiohttp import web
 from aiogram import Bot, Dispatcher, F
 from aiogram.client.default import DefaultBotProperties
-from aiogram.filters import CommandStart
+from aiogram.filters import Command, CommandStart, StateFilter
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.fsm.storage.memory import MemoryStorage
-from aiogram.types import (CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup,
+from aiogram.types import (BotCommand, CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup,
                            KeyboardButton, MenuButtonWebApp, Message,
                            ReplyKeyboardMarkup, ReplyKeyboardRemove, WebAppInfo)
 
@@ -39,13 +39,15 @@ CREATE TABLE IF NOT EXISTS orders(id INTEGER PRIMARY KEY AUTOINCREMENT, passenge
 """)
 db.commit()
 for _t, _c in (("users", "username TEXT"), ("trips", "created_at INTEGER"), ("orders", "created_at INTEGER"),
-           ("trips", "from_d TEXT"), ("trips", "to_d TEXT"), ("orders", "from_d TEXT"), ("orders", "to_d TEXT")):
+           ("trips", "from_d TEXT"), ("trips", "to_d TEXT"), ("orders", "from_d TEXT"), ("orders", "to_d TEXT"),
+           ("users", "role_at INTEGER")):
     try:  # eski bazaga yangi ustunlarni qo'shamiz
         db.execute(f"ALTER TABLE {_t} ADD COLUMN {_c}"); db.commit()
     except sqlite3.OperationalError:
         pass
 for _t in ("trips", "orders"):
     db.execute(f"UPDATE {_t} SET created_at=CAST(strftime('%s','now') AS INTEGER) WHERE created_at IS NULL")
+db.execute("UPDATE users SET role_at=CAST(strftime('%s','now') AS INTEGER) WHERE role_at IS NULL AND role IS NOT NULL")
 db.commit()
 TTL = 24 * 3600  # e'lon va buyurtma 24 soat turadi
 
@@ -89,26 +91,68 @@ def find_kb(role):
     return open_kb("🔎 Yo'lovchi topish" if role == "driver" else "🔎 Haydovchi topish")
 
 
+def ready_kb(role):
+    kb = find_kb(role)
+    kb.inline_keyboard.append([InlineKeyboardButton(text="🔄 Bo'limni o'zgartirish", callback_data="chrole")])
+    return kb
+
+
+def role_kb():
+    return InlineKeyboardMarkup(inline_keyboard=[[
+        InlineKeyboardButton(text="🙋 Yo'lovchiman", callback_data="role:passenger"),
+        InlineKeyboardButton(text="🚕 Haydovchiman", callback_data="role:driver")]])
+
+
+def cur_role(uid):
+    """Tanlangan bo'lim 24 soat eslab qolinadi."""
+    u = q1("SELECT role, role_at, phone FROM users WHERE tg_id=?", uid)
+    if u and u["role"] and u["phone"] and u["role_at"] and time.time() - u["role_at"] < TTL:
+        return u["role"]
+    return None
+
+
 # ============================== BOT (faqat start, rol, telefon, xabarlar)
 class Reg(StatesGroup):
     phone = State()
 
 
+WELCOME = ("🚖 <b>SUPRA TAXI</b>\n<i>Viloyatlararo yo'l hamrohi</i>\n\n━━━━━━━━━━━━━━\n🛣 Viloyatdan viloyatga\n"
+           "⚡ Tez va qulay\n📍 Haydovchi yoki yo'lovchi toping\n━━━━━━━━━━━━━━\n\n<b>Siz kimsiz?</b>")
+
+
+async def show_start(m: Message, state: FSMContext):
+    await state.clear()
+    role = cur_role(m.from_user.id)
+    if role:  # 24 soat ichida qayta so'ramaymiz
+        await m.answer(ready_text(role), reply_markup=ready_kb(role))
+    else:
+        await m.answer(WELCOME, reply_markup=role_kb())
+
+
 @dp.message(CommandStart())
 async def start(m: Message, state: FSMContext):
+    await show_start(m, state)
+
+
+@dp.message(Command("role"))
+async def role_cmd(m: Message, state: FSMContext):
     await state.clear()
-    await m.answer("🚖 <b>SUPRA TAXI</b>\n<i>Viloyatlararo yo'l hamrohi</i>\n\n━━━━━━━━━━━━━━\n🛣 Viloyatdan viloyatga\n⚡ Tez va qulay\n📍 Haydovchi yoki yo'lovchi toping\n━━━━━━━━━━━━━━\n\n<b>Siz kimsiz?</b>",
-                   reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
-                       InlineKeyboardButton(text="🙋 Yo'lovchiman", callback_data="role:passenger"),
-                       InlineKeyboardButton(text="🚕 Haydovchiman", callback_data="role:driver")]]))
+    await m.answer("🔄 <b>Bo'limni o'zgartirish</b>\n\nQaysi bo'limda ishlaysiz?", reply_markup=role_kb())
+
+
+@dp.callback_query(F.data == "chrole")
+async def chrole(c: CallbackQuery):
+    await c.message.answer("🔄 <b>Bo'limni o'zgartirish</b>\n\nQaysi bo'limda ishlaysiz?", reply_markup=role_kb())
+    await c.answer()
 
 
 @dp.callback_query(F.data.startswith("role:"))
 async def choose_role(c: CallbackQuery, state: FSMContext):
     role = c.data.split(":")[1]
-    ex("INSERT INTO users(tg_id, role, name, username) VALUES(?,?,?,?) "
-       "ON CONFLICT(tg_id) DO UPDATE SET role=excluded.role, name=excluded.name, username=excluded.username",
-       c.from_user.id, role, c.from_user.full_name, c.from_user.username)
+    await close_old_role(c.from_user.id, role)
+    ex("INSERT INTO users(tg_id, role, name, username, role_at) VALUES(?,?,?,?,?) "
+       "ON CONFLICT(tg_id) DO UPDATE SET role=excluded.role, name=excluded.name, username=excluded.username, role_at=excluded.role_at",
+       c.from_user.id, role, c.from_user.full_name, c.from_user.username, int(time.time()))
     await c.message.edit_text("✅ " + ("Haydovchi 🚕" if role == "driver" else "Yo'lovchi 🙋"))
     if not q1("SELECT phone FROM users WHERE tg_id=?", c.from_user.id)["phone"]:
         await state.set_state(Reg.phone)
@@ -116,7 +160,7 @@ async def choose_role(c: CallbackQuery, state: FSMContext):
             keyboard=[[KeyboardButton(text="📱 Raqamni yuborish", request_contact=True)]],
             resize_keyboard=True, one_time_keyboard=True))
     else:
-        await c.message.answer(ready_text(role), reply_markup=find_kb(role))
+        await c.message.answer(ready_text(role), reply_markup=ready_kb(role))
     await c.answer()
 
 
@@ -126,7 +170,7 @@ async def got_phone(m: Message, state: FSMContext):
     await state.clear()
     await m.answer("✅ Raqam saqlandi.", reply_markup=ReplyKeyboardRemove())
     role = q1("SELECT role FROM users WHERE tg_id=?", m.from_user.id)["role"]
-    await m.answer(ready_text(role), reply_markup=find_kb(role))
+    await m.answer(ready_text(role), reply_markup=ready_kb(role))
 
 
 async def notify_drivers(oid):
@@ -220,8 +264,10 @@ async def auth(req, role=None):
     if not uid:
         raise web.HTTPUnauthorized(text=json.dumps({"error": "Telegram orqali oching"}), content_type="application/json")
     u = q1("SELECT * FROM users WHERE tg_id=?", uid)
-    if not u or not u["role"] or (role and u["role"] != role):
-        raise web.HTTPForbidden(text=json.dumps({"error": "Avval botda /start bosib rolni tanlang"}), content_type="application/json")
+    cur = u["role"] if u and u["role"] and u["role_at"] and time.time() - u["role_at"] < TTL else None
+    if not cur or (role and cur != role):
+        raise web.HTTPForbidden(text=json.dumps({"error": "Bo'lim muddati tugadi. Qayta tanlang.", "code": "role"}),
+                                content_type="application/json")
     return uid, u
 
 
@@ -319,6 +365,37 @@ async def api_close(req):
         o = q1("SELECT id FROM orders WHERE passenger_id=? AND status IN ('new','offered','requested','confirmed') ORDER BY id DESC", uid)
         if o:
             await do_cancel(uid, o["id"])
+    return web.json_response({"ok": True})
+
+
+async def close_old_role(uid, new_role):
+    """Bo'lim almashganda eski rolning faol e'lon/buyurtmasini yopadi."""
+    u = q1("SELECT role FROM users WHERE tg_id=?", uid)
+    old = u["role"] if u else None
+    if not old or old == new_role:
+        return
+    if old == "driver":
+        ex("UPDATE trips SET active=0 WHERE driver_id=?", uid)
+    else:
+        o = q1("SELECT id FROM orders WHERE passenger_id=? AND status IN ('new','offered','requested','confirmed') ORDER BY id DESC", uid)
+        if o:
+            await do_cancel(uid, o["id"])
+
+
+async def api_role(req):
+    uid = verify(req.headers.get("X-Init", ""))
+    if not uid:
+        return err("Telegram orqali oching", 401)
+    try:
+        role = (await req.json())["role"]
+        assert role in ("driver", "passenger")
+    except Exception:
+        return err("Bo'lim tanlanmadi")
+    u = q1("SELECT * FROM users WHERE tg_id=?", uid)
+    if not u or not u["phone"]:
+        return err("Avval botda /start bosib, telefon raqamingizni yuboring", 403)
+    await close_old_role(uid, role)
+    ex("UPDATE users SET role=?, role_at=? WHERE tg_id=?", role, int(time.time()), uid)
     return web.json_response({"ok": True})
 
 
@@ -465,17 +542,27 @@ async def index(req):
     return web.FileResponse(os.path.join(HERE, "index.html"), headers={"Cache-Control": "no-store"})
 
 
+@dp.message(StateFilter(None))
+async def fallback(m: Message, state: FSMContext):
+    await show_start(m, state)
+
+
 async def main():
     logging.basicConfig(level=logging.INFO)
     app = web.Application()
     app.add_routes([web.get("/", index), web.get("/api/list", api_list), web.post("/api/post", api_post),
                     web.post("/api/take", api_take), web.post("/api/close", api_close),
                     web.get("/api/driver", api_driver),
-                    web.post("/api/choose", api_choose), web.post("/api/sendcontact", api_sendcontact), web.get("/api/passenger", api_passenger)])
+                    web.post("/api/choose", api_choose), web.post("/api/role", api_role), web.post("/api/sendcontact", api_sendcontact), web.get("/api/passenger", api_passenger)])
     runner = web.AppRunner(app)
     await runner.setup()
     await web.TCPSite(runner, "0.0.0.0", int(os.getenv("PORT", 8080))).start()
     asyncio.create_task(cleaner())
+    try:
+        await bot.set_my_commands([BotCommand(command="start", description="🚖 Boshlash"),
+                                   BotCommand(command="role", description="🔄 Bo'limni o'zgartirish")])
+    except Exception as e:
+        logging.warning("Buyruqlar o'rnatilmadi: %s", e)
     try:  # botning pastki menyusida sayt tugmasi
         await bot.set_chat_menu_button(menu_button=MenuButtonWebApp(text="🚖 Taksi", web_app=WebAppInfo(url=SITE_URL)))
     except Exception as e:

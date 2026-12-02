@@ -5,7 +5,7 @@ Ishga tushirish: python taxi_bot_v2.py   (index.html shu papkada turishi kerak)
 
 SITE_URL - saytingizning ochiq https manzili (bot shu yerdan index.html ni ochadi).
 """
-import asyncio, hashlib, hmac, json, logging, os, sqlite3
+import asyncio, hashlib, hmac, json, logging, os, sqlite3, time
 from urllib.parse import parse_qsl
 
 from aiohttp import web
@@ -38,6 +38,19 @@ CREATE TABLE IF NOT EXISTS orders(id INTEGER PRIMARY KEY AUTOINCREMENT, passenge
   driver_id INTEGER, trip_id INTEGER, rejected TEXT DEFAULT '');
 """)
 db.commit()
+for _t, _c in (("users", "username TEXT"), ("trips", "created_at INTEGER"), ("orders", "created_at INTEGER")):
+    try:  # eski bazaga yangi ustunlarni qo'shamiz
+        db.execute(f"ALTER TABLE {_t} ADD COLUMN {_c}"); db.commit()
+    except sqlite3.OperationalError:
+        pass
+for _t in ("trips", "orders"):
+    db.execute(f"UPDATE {_t} SET created_at=CAST(strftime('%s','now') AS INTEGER) WHERE created_at IS NULL")
+db.commit()
+TTL = 24 * 3600  # e'lon va buyurtma 24 soat turadi
+
+
+def left(ts):
+    return max(0, int(ts or time.time()) + TTL - int(time.time()))
 
 
 def q1(sql, *a): return db.execute(sql, a).fetchone()
@@ -57,6 +70,10 @@ def open_kb(text="🚖 Saytni ochish"):
         InlineKeyboardButton(text=text, web_app=WebAppInfo(url=SITE_URL))]])
 
 
+def find_kb(role):
+    return open_kb("🔎 Yo'lovchi topish" if role == "driver" else "🔎 Haydovchi topish")
+
+
 # ============================== BOT (faqat start, rol, telefon, xabarlar)
 class Reg(StatesGroup):
     phone = State()
@@ -74,9 +91,9 @@ async def start(m: Message, state: FSMContext):
 @dp.callback_query(F.data.startswith("role:"))
 async def choose_role(c: CallbackQuery, state: FSMContext):
     role = c.data.split(":")[1]
-    ex("INSERT INTO users(tg_id, role, name) VALUES(?,?,?) "
-       "ON CONFLICT(tg_id) DO UPDATE SET role=excluded.role, name=excluded.name",
-       c.from_user.id, role, c.from_user.full_name)
+    ex("INSERT INTO users(tg_id, role, name, username) VALUES(?,?,?,?) "
+       "ON CONFLICT(tg_id) DO UPDATE SET role=excluded.role, name=excluded.name, username=excluded.username",
+       c.from_user.id, role, c.from_user.full_name, c.from_user.username)
     await c.message.edit_text("✅ " + ("Haydovchi 🚕" if role == "driver" else "Yo'lovchi 🙋"))
     if not q1("SELECT phone FROM users WHERE tg_id=?", c.from_user.id)["phone"]:
         await state.set_state(Reg.phone)
@@ -84,7 +101,7 @@ async def choose_role(c: CallbackQuery, state: FSMContext):
             keyboard=[[KeyboardButton(text="📱 Raqamni yuborish", request_contact=True)]],
             resize_keyboard=True, one_time_keyboard=True))
     else:
-        await c.message.answer("Tayyor! Saytni oching 👇", reply_markup=open_kb())
+        await c.message.answer("Tayyor! Pastdagi tugmani bosing 👇", reply_markup=find_kb(role))
     await c.answer()
 
 
@@ -93,7 +110,8 @@ async def got_phone(m: Message, state: FSMContext):
     ex("UPDATE users SET phone=? WHERE tg_id=?", m.contact.phone_number, m.from_user.id)
     await state.clear()
     await m.answer("✅ Raqam saqlandi.", reply_markup=ReplyKeyboardRemove())
-    await m.answer("Endi saytni oching 👇 (pastdagi menyu tugmasidan ham ochiladi)", reply_markup=open_kb())
+    role = q1("SELECT role FROM users WHERE tg_id=?", m.from_user.id)["role"]
+    await m.answer("Endi pastdagi tugmani bosing 👇", reply_markup=find_kb(role))
 
 
 async def notify_drivers(oid):
@@ -143,7 +161,7 @@ async def pass_no(c: CallbackQuery):
 
 
 async def do_cancel(uid, oid):
-    o = q1("SELECT * FROM orders WHERE id=? AND passenger_id=? AND status IN ('new','offered','confirmed')", oid, uid)
+    o = q1("SELECT * FROM orders WHERE id=? AND passenger_id=? AND status IN ('new','offered','requested','confirmed')", oid, uid)
     if not o:
         return False
     ex("UPDATE orders SET status='cancelled' WHERE id=?", oid)
@@ -194,23 +212,27 @@ async def auth(req, role=None):
 
 async def api_list(req):
     uid, u = await auth(req)
+    await cleanup()
     cond, args = "", []
     for key, col in (("from", "from_r"), ("to", "to_r")):
         if req.query.get(key):
             cond += f" AND {col}=?"; args.append(req.query[key])
     if u["role"] == "driver":
-        rows = qa("SELECT id, people, from_r, to_r, comment, rejected FROM orders WHERE status='new'" + cond + " ORDER BY id DESC", *args)
-        items = [{k: r[k] for k in ("id", "people", "from_r", "to_r", "comment")}
+        rows = qa("SELECT id, people, from_r, to_r, comment, rejected, created_at FROM orders WHERE status='new'" + cond + " ORDER BY id DESC", *args)
+        items = [{"id": r["id"], "people": r["people"], "from_r": r["from_r"], "to_r": r["to_r"],
+                  "comment": r["comment"], "left": left(r["created_at"])}
                  for r in rows if str(uid) not in r["rejected"].split(",")]
-        mine = q1("SELECT id, car, seats, from_r, to_r, price FROM trips WHERE driver_id=? AND active=1", uid)
+        mine = q1("SELECT id, car, seats, from_r, to_r, price, created_at FROM trips WHERE driver_id=? AND active=1", uid)
     else:
-        rows = qa("SELECT t.id, t.car, t.seats, t.from_r, t.to_r, t.price, u.name FROM trips t "
+        rows = qa("SELECT t.id, t.car, t.seats, t.from_r, t.to_r, t.price, t.created_at, u.name FROM trips t "
                   "JOIN users u ON u.tg_id=t.driver_id WHERE t.active=1 AND t.seats>0" + cond + " ORDER BY t.id DESC", *args)
-        items = [dict(r) for r in rows]
-        mine = q1("SELECT id, people, from_r, to_r, comment, status FROM orders WHERE passenger_id=? "
-                  "AND status IN ('new','offered','confirmed') ORDER BY id DESC", uid)
-    return web.json_response({"role": u["role"], "name": u["name"], "regions": REGIONS,
-                              "items": items, "mine": dict(mine) if mine else None})
+        items = [dict(r, left=left(r["created_at"])) for r in rows]
+        mine = q1("SELECT id, people, from_r, to_r, comment, status, created_at FROM orders WHERE passenger_id=? "
+                  "AND status IN ('new','offered','requested','confirmed') ORDER BY id DESC", uid)
+    m = dict(mine) if mine else None
+    if m:
+        m["left"] = left(m["created_at"])
+    return web.json_response({"role": u["role"], "name": u["name"], "regions": REGIONS, "items": items, "mine": m})
 
 
 async def api_post(req):
@@ -230,17 +252,17 @@ async def api_post(req):
         except Exception:
             return err("Mashina, o'rin yoki narx noto'g'ri")
         ex("UPDATE trips SET active=0 WHERE driver_id=?", uid)
-        ex("INSERT INTO trips(driver_id, car, seats, from_r, to_r, lat, lon, price) VALUES(?,?,?,?,?,?,?,?)",
-           uid, car, seats, fr, to, lat, lon, price)
+        ex("INSERT INTO trips(driver_id, car, seats, from_r, to_r, lat, lon, price, created_at) VALUES(?,?,?,?,?,?,?,?,?)",
+           uid, car, seats, fr, to, lat, lon, price, int(time.time()))
     else:
-        if q1("SELECT 1 FROM orders WHERE passenger_id=? AND status IN ('new','offered')", uid):
+        if q1("SELECT 1 FROM orders WHERE passenger_id=? AND status IN ('new','offered','requested')", uid):
             return err("Sizda faol buyurtma bor. Avval uni yoping.")
         try:
             people = int(d["people"]); assert 1 <= people <= 8
         except Exception:
             return err("Odam soni noto'g'ri")
-        cur = ex("INSERT INTO orders(passenger_id, people, from_r, to_r, lat, lon, comment) VALUES(?,?,?,?,?,?,?)",
-                 uid, people, fr, to, lat, lon, str(d.get("comment", ""))[:300])
+        cur = ex("INSERT INTO orders(passenger_id, people, from_r, to_r, lat, lon, comment, created_at) VALUES(?,?,?,?,?,?,?,?)",
+                 uid, people, fr, to, lat, lon, str(d.get("comment", ""))[:300], int(time.time()))
         asyncio.create_task(notify_drivers(cur.lastrowid))
     return web.json_response({"ok": True})
 
@@ -278,10 +300,133 @@ async def api_close(req):
     if u["role"] == "driver":
         ex("UPDATE trips SET active=0 WHERE driver_id=?", uid)
     else:
-        o = q1("SELECT id FROM orders WHERE passenger_id=? AND status IN ('new','offered','confirmed') ORDER BY id DESC", uid)
+        o = q1("SELECT id FROM orders WHERE passenger_id=? AND status IN ('new','offered','requested','confirmed') ORDER BY id DESC", uid)
         if o:
             await do_cancel(uid, o["id"])
     return web.json_response({"ok": True})
+
+
+async def api_driver(req):
+    await auth(req, "passenger")
+    try:
+        tid = int(req.query.get("id", 0))
+    except ValueError:
+        tid = 0
+    t = q1("SELECT t.id, t.car, t.seats, t.from_r, t.to_r, t.price, t.created_at, u.name, u.phone, u.username FROM trips t "
+           "JOIN users u ON u.tg_id=t.driver_id WHERE t.id=? AND t.active=1", tid)
+    if not t:
+        return err("Bu yo'l yopilgan yoki topilmadi", 404)
+    return web.json_response(dict(t, left=left(t["created_at"])))
+
+
+async def api_passenger(req):
+    await auth(req, "driver")
+    try:
+        oid = int(req.query.get("id", 0))
+    except ValueError:
+        oid = 0
+    o = q1("SELECT o.id, o.people, o.from_r, o.to_r, o.comment, o.created_at, u.name, u.phone, u.username FROM orders o "
+           "JOIN users u ON u.tg_id=o.passenger_id WHERE o.id=? AND o.status='new'", oid)
+    if not o:
+        return err("Bu buyurtma olingan yoki bekor qilingan", 404)
+    return web.json_response(dict(o, left=left(o["created_at"])))
+
+
+async def api_choose(req):
+    """Yo'lovchi o'zi haydovchini tanlaydi -> haydovchiga so'rov ketadi."""
+    uid, _ = await auth(req, "passenger")
+    try:
+        tid = int((await req.json())["trip_id"])
+    except Exception:
+        return err("Haydovchi tanlanmadi")
+    o = q1("SELECT * FROM orders WHERE passenger_id=? AND status IN ('new','offered','requested') ORDER BY id DESC", uid)
+    if not o:
+        return err("Avval «Buyurtma berish» orqali buyurtma joylang, keyin haydovchini tanlang.")
+    if o["status"] != "new":
+        return err("Buyurtmangiz hozir boshqa haydovchi javobini kutmoqda.")
+    t = q1("SELECT * FROM trips WHERE id=? AND active=1", tid)
+    if not t:
+        return err("Bu yo'l yopilgan", 404)
+    if t["seats"] < o["people"]:
+        return err("Haydovchida bo'sh o'rin yetarli emas")
+    if str(t["driver_id"]) in o["rejected"].split(","):
+        return err("Bu haydovchi buyurtmangizni rad etgan")
+    if ex("UPDATE orders SET status='requested', driver_id=?, trip_id=? WHERE id=? AND status='new'",
+          t["driver_id"], t["id"], o["id"]).rowcount == 0:
+        return err("Buyurtma holati o'zgargan, qayta urining", 409)
+    p = q1("SELECT * FROM users WHERE tg_id=?", uid)
+    kb = InlineKeyboardMarkup(inline_keyboard=[[
+        InlineKeyboardButton(text="✅ Qabul qilish", callback_data=f"acc:{o['id']}"),
+        InlineKeyboardButton(text="❌ Rad etish", callback_data=f"rej:{o['id']}")]])
+    await bot.send_message(t["driver_id"],
+        f"🙋 <b>Yo'lovchi sizni tanladi!</b> (#{o['id']})\n\n👤 {mention(p['tg_id'], p['name'])}\n"
+        f"📞 <code>{p['phone']}</code>\n👥 {o['people']} kishi\n🛣 {o['from_r']} ➜ {o['to_r']}\n"
+        f"💬 {o['comment'] or '—'}", reply_markup=kb)
+    await bot.send_location(t["driver_id"], o["lat"], o["lon"])
+    return web.json_response({"ok": True})
+
+
+@dp.callback_query(F.data.startswith("acc:"))
+async def drv_accept(c: CallbackQuery):
+    oid = int(c.data[4:])
+    o = q1("SELECT * FROM orders WHERE id=? AND status='requested' AND driver_id=?", oid, c.from_user.id)
+    if not o:
+        return await c.answer("Bu so'rov endi dolzarb emas.", show_alert=True)
+    t = q1("SELECT * FROM trips WHERE id=? AND active=1", o["trip_id"])
+    if not t or t["seats"] < o["people"]:
+        return await c.answer("Yo'l yopilgan yoki bo'sh o'rin yetarli emas.", show_alert=True)
+    ex("UPDATE orders SET status='confirmed' WHERE id=?", oid)
+    ex("UPDATE trips SET seats=seats-? WHERE id=?", o["people"], t["id"])
+    ex("UPDATE trips SET active=0 WHERE id=? AND seats<=0", t["id"])
+    d = q1("SELECT * FROM users WHERE tg_id=?", c.from_user.id)
+    await c.message.edit_text(c.message.html_text + "\n\n✅ <b>Qabul qildingiz.</b> Yo'lovchi bilan bog'laning.")
+    await bot.send_message(o["passenger_id"],
+        f"🎉 <b>Haydovchi buyurtmangizni qabul qildi!</b>\n\n👤 {mention(d['tg_id'], d['name'])}\n"
+        f"📞 <code>{d['phone']}</code>\n🚗 {t['car']}\n🛣 {t['from_r']} ➜ {t['to_r']}\n"
+        f"💵 {money(t['price'])} (1 kishi)\n📍 Haydovchining hozirgi joyi 👇")
+    await bot.send_location(o["passenger_id"], t["lat"], t["lon"])
+    await c.answer()
+
+
+@dp.callback_query(F.data.startswith("rej:"))
+async def drv_reject(c: CallbackQuery):
+    oid = int(c.data[4:])
+    o = q1("SELECT * FROM orders WHERE id=? AND status='requested' AND driver_id=?", oid, c.from_user.id)
+    if not o:
+        return await c.answer("Bu so'rov endi dolzarb emas.", show_alert=True)
+    rej = (o["rejected"] + "," + str(c.from_user.id)).strip(",")
+    ex("UPDATE orders SET status='new', driver_id=NULL, trip_id=NULL, rejected=? WHERE id=?", rej, oid)
+    await c.message.edit_text(c.message.html_text + "\n\n❌ Rad etildi.")
+    await bot.send_message(o["passenger_id"], "😔 Tanlangan haydovchi buyurtmangizni rad etdi. Buyurtmangiz ochiq turibdi: "
+                           "boshqa haydovchini tanlang yoki haydovchilar o'zi olishini kuting.")
+    await notify_drivers(oid)
+    await c.answer()
+
+
+async def cleanup():
+    """24 soatdan oshgan e'lon va buyurtmalarni o'chiradi."""
+    old = int(time.time()) - TTL
+    for t in qa("SELECT id, driver_id FROM trips WHERE active=1 AND created_at<?", old):
+        ex("UPDATE trips SET active=0 WHERE id=?", t["id"])
+        try:
+            await bot.send_message(t["driver_id"], "⌛ E'loningiz 24 soat o'tgani uchun o'chirildi. Kerak bo'lsa, qaytadan e'lon qiling.")
+        except Exception:
+            pass
+    for o in qa("SELECT id, passenger_id FROM orders WHERE status IN ('new','offered','requested') AND created_at<?", old):
+        ex("UPDATE orders SET status='expired' WHERE id=?", o["id"])
+        try:
+            await bot.send_message(o["passenger_id"], f"⌛ Buyurtma #{o['id']} 24 soat o'tgani uchun o'chirildi. Kerak bo'lsa, qaytadan bering.")
+        except Exception:
+            pass
+
+
+async def cleaner():
+    while True:
+        try:
+            await cleanup()
+        except Exception as e:
+            logging.warning("cleanup: %s", e)
+        await asyncio.sleep(300)
 
 
 async def index(req):
@@ -292,10 +437,13 @@ async def main():
     logging.basicConfig(level=logging.INFO)
     app = web.Application()
     app.add_routes([web.get("/", index), web.get("/api/list", api_list), web.post("/api/post", api_post),
-                    web.post("/api/take", api_take), web.post("/api/close", api_close)])
+                    web.post("/api/take", api_take), web.post("/api/close", api_close),
+                    web.get("/api/driver", api_driver),
+                    web.post("/api/choose", api_choose), web.get("/api/passenger", api_passenger)])
     runner = web.AppRunner(app)
     await runner.setup()
     await web.TCPSite(runner, "0.0.0.0", int(os.getenv("PORT", 8080))).start()
+    asyncio.create_task(cleaner())
     try:  # botning pastki menyusida sayt tugmasi
         await bot.set_chat_menu_button(menu_button=MenuButtonWebApp(text="🚖 Taksi", web_app=WebAppInfo(url=SITE_URL)))
     except Exception as e:

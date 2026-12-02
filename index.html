@@ -37,6 +37,10 @@ label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
 .loc{width:100%;margin-top:4px}.loc.ok{background:var(--main);color:var(--on)}
 #msg{color:var(--bad);font-size:14px;min-height:20px;margin-top:8px}
 #toast{position:fixed;top:calc(12px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;z-index:9;display:none;max-width:90vw}
+.card.tap{cursor:pointer}.card.tap::after{content:"Batafsil ›";display:block;margin-top:8px;color:var(--main);font-weight:600;font-size:14px}
+a.btn{display:block;text-align:center;text-decoration:none;border-radius:12px;padding:12px 14px;font-weight:600;margin-top:10px}
+.det div{padding:7px 0;border-bottom:1px solid var(--line)}.det small{color:var(--muted);display:block;font-size:13px}
+.ttl{font-size:12px;color:var(--muted);margin-bottom:4px}.mine .ttl{color:inherit;opacity:.85}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -63,10 +67,12 @@ label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
   <div data-r="driver"><label for="price">Narx, 1 kishi uchun (so'm)</label><input id="price" inputmode="numeric" placeholder="150000"></div>
   <div data-r="passenger"><label for="comment">Izoh (ixtiyoriy)</label><textarea id="comment" rows="2" placeholder="Yukim bor, ertalab 7 da..."></textarea></div>
   <label>Hozirgi joylashuv</label>
-  <button class="ghost loc" id="loc" type="button">📍 Joylashuvni aniqlash</button>
+  <button class="ghost loc" id="loc" type="button">📍 Joylashuvni yuborish</button>
+  <button class="ghost loc" id="lset" type="button" hidden>⚙️ Sozlamalarni ochish</button>
   <div id="msg" role="alert"></div>
   <div class="row"><button class="ghost" id="dcancel" type="button">Bekor qilish</button><button class="primary" id="dok" type="button">E'lon qilish</button></div>
 </dialog>
+<dialog id="dd"><h2 id="ddt">Haydovchi</h2><div class="det" id="ddb"></div><div id="dda"></div><div class="row"><button class="ghost" id="ddc" type="button">Yopish</button></div></dialog>
 <div id="toast"></div>
 
 <script>
@@ -75,7 +81,7 @@ label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
   if (tg) { tg.ready(); tg.expand(); if (tg.colorScheme) document.documentElement.setAttribute("data-theme", tg.colorScheme); }
   var $ = function(i){ return document.getElementById(i); };
   var S = { role:null, regions:[], pos:null };
-  var STATUS = { "new":"Haydovchi qidirilmoqda", offered:"Haydovchi javobingizni kutmoqda (botni tekshiring)", confirmed:"Tasdiqlangan" };
+  var STATUS = { "new":"Haydovchi qidirilmoqda", requested:"Tanlangan haydovchi javobini kutmoqda (botni tekshiring)", offered:"Haydovchi javobingizni kutmoqda (botni tekshiring)", confirmed:"Tasdiqlangan" };
 
   function fmt(n){ return String(n).replace(/\B(?=(\d{3})+(?!\d))/g," "); }
   function toast(t){ var e=$("toast"); e.textContent=t; e.style.display="block"; clearTimeout(toast.t); toast.t=setTimeout(function(){e.style.display="none";},3200); }
@@ -107,9 +113,12 @@ label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
     }).catch(function(e){ $("list").innerHTML=""; $("list").appendChild(el("div","empty",e.message)); });
   }
 
+  function leftTxt(s){ var h=Math.floor(s/3600), m=Math.floor(s%3600/60); return "⏳ "+(h?h+" soat ":"")+m+" daq qoldi"; }
+
   function renderMine(m){
     var box=$("mine"); box.innerHTML=""; if(!m) return;
     var c=el("div","mine"); var drv=S.role==="driver";
+    if(drv || m.status!=="confirmed") c.appendChild(el("div","ttl",leftTxt(m.left)));
     c.appendChild(el("b","",drv ? "Mening yo'lim" : "Mening buyurtmam"));
     c.appendChild(el("div","", m.from_r+" ➜ "+m.to_r));
     c.appendChild(el("div","", drv ? m.car+" · "+m.seats+" o'rin · "+fmt(m.price)+" so'm" : m.people+" kishi · "+(STATUS[m.status]||"")));
@@ -122,15 +131,18 @@ label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
     var box=$("list"); box.innerHTML="";
     if(!items.length){ box.appendChild(el("div","empty", S.role==="driver" ? "Hozircha yo'lovchi yo'q. Birozdan so'ng yangilang." : "Hozircha haydovchi yo'q.")); return; }
     items.forEach(function(it){
-      var c=el("div","card");
+      var c=el("div","card tap");
+      c.appendChild(el("div","ttl",leftTxt(it.left)));
       if(S.role==="driver"){
+        c.onclick=function(){ showPassenger(it.id); };
         c.appendChild(el("div","route", it.from_r+" ➜ "+it.to_r));
         c.appendChild(el("div","meta","👥 "+it.people+" kishi"));
         if(it.comment) c.appendChild(el("div","meta","💬 "+it.comment));
         var b=el("button","primary","✅ Buyurtmani olish");
-        b.onclick=function(){ b.disabled=true; api("/api/take",{order_id:it.id}).then(function(){ toast("Yo'lovchiga yuborildi. Javobini botda kuting."); load(); }).catch(function(e){ toast(e.message); load(); }); };
+        b.onclick=function(e){ e.stopPropagation(); takeOrder(it.id,b); };
         c.appendChild(b);
       } else {
+        c.onclick=function(){ showDriver(it.id); };
         c.appendChild(el("span","price", fmt(it.price)+" so'm"));
         c.appendChild(el("div","route", it.from_r+" ➜ "+it.to_r));
         c.appendChild(el("div","meta","🚗 "+it.car));
@@ -140,16 +152,77 @@ label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
     });
   }
 
+  function takeOrder(id,b){
+    if(b) b.disabled=true;
+    api("/api/take",{order_id:id}).then(function(){ if($("dd").open) $("dd").close(); toast("Yo'lovchiga yuborildi. Javobini botda kuting."); load(); })
+      .catch(function(e){ toast(e.message); load(); });
+  }
+
+  function openDet(title, rows, d, actionBtn){
+    $("ddt").textContent=title;
+    var b=$("ddb"); b.innerHTML="";
+    rows.forEach(function(r){ var x=el("div"); x.appendChild(el("small","",r[0])); x.appendChild(el("span","",r[1])); b.appendChild(x); });
+    var a=$("dda"); a.innerHTML="";
+    if(actionBtn) a.appendChild(actionBtn);
+    var ph=d.phone ? (d.phone.charAt(0)==="+" ? d.phone : "+"+d.phone) : "";
+    if(ph){ var c1=el("a","btn ghost","📞 Qo'ng'iroq: "+ph); c1.href="tel:"+ph; a.appendChild(c1); }
+    if(d.username){ var c2=el("a","btn ghost","💬 Telegramda yozish"); c2.href="https://t.me/"+d.username;
+      c2.onclick=function(e){ if(tg&&tg.openTelegramLink){ e.preventDefault(); tg.openTelegramLink("https://t.me/"+d.username); } }; a.appendChild(c2); }
+    else a.appendChild(el("div","meta","Telegram username yo'q, telefon orqali bog'laning."));
+    $("dd").showModal();
+  }
+
+  function showDriver(id){
+    api("/api/driver?id="+id).then(function(d){
+      var pick=el("button","primary","✅ Shu haydovchini tanlash"); pick.style.width="100%";
+      pick.onclick=function(){ pick.disabled=true; api("/api/choose",{trip_id:id}).then(function(){ $("dd").close(); toast("So'rov haydovchiga yuborildi. Javobini botda kuting."); load(); })
+        .catch(function(e){ pick.disabled=false; toast(e.message); }); };
+      openDet("Haydovchi", [["🚗 Mashina",d.car],["🛣 Yo'nalish",d.from_r+" ➜ "+d.to_r],["👥 Bo'sh o'rin",String(d.seats)],
+        ["💵 Narx (1 kishi)",fmt(d.price)+" so'm"],["👤 Haydovchi",d.name],["🕒 E'lon muddati",leftTxt(d.left)]], d, pick);
+    }).catch(function(e){ toast(e.message); load(); });
+  }
+
+  function showPassenger(id){
+    api("/api/passenger?id="+id).then(function(d){
+      var take=el("button","primary","✅ Buyurtmani olish"); take.style.width="100%";
+      take.onclick=function(){ takeOrder(id,take); };
+      openDet("Yo'lovchi", [["👤 Yo'lovchi",d.name],["🛣 Yo'nalish",d.from_r+" ➜ "+d.to_r],["👥 Odam soni",String(d.people)],
+        ["💬 Izoh",d.comment||"—"],["🕒 Buyurtma muddati",leftTxt(d.left)]], d, take);
+    }).catch(function(e){ toast(e.message); load(); });
+  }
+
+  function getPos(){
+    return new Promise(function(res, rej){
+      var lm = tg && tg.LocationManager;
+      if (lm) {
+        var go = function(){ lm.getLocation(function(d){
+          if (d) res({lat:d.latitude, lon:d.longitude}); else rej(new Error(lm.isAccessGranted ? "off" : "denied"));
+        }); };
+        if (lm.isInited) go(); else lm.init(go);
+      } else if (navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(function(p){ res({lat:p.coords.latitude, lon:p.coords.longitude}); },
+          function(e){ rej(new Error(e && e.code === 1 ? "denied" : "off")); }, {enableHighAccuracy:false, timeout:10000, maximumAge:60000});
+      } else rej(new Error("off"));
+    });
+  }
+  function askLoc(){
+    var b=$("loc"); b.textContent="Aniqlanmoqda..."; b.classList.remove("ok"); $("msg").textContent=""; $("lset").hidden=true;
+    getPos().then(function(p){ S.pos=p; b.textContent="✅ Joylashuv yuborildi"; b.classList.add("ok"); })
+    .catch(function(e){
+      b.textContent="📍 Joylashuvni yuborish";
+      var lm = tg && tg.LocationManager, k = e && e.message;
+      if (k === "denied") $("msg").textContent="Joylashuvga ruxsat berilmagan. Sozlamalardan ruxsat bering.";
+      else $("msg").textContent="Telefonda joylashuv (GPS) o'chiq. Uni yoqing va tugmani qayta bosing.";
+      $("lset").hidden=!lm;
+    });
+  }
+
   $("fFrom").onchange=load; $("fTo").onchange=load;
-  $("fab").onclick=function(){ S.pos=null; $("loc").textContent="📍 Joylashuvni aniqlash"; $("loc").classList.remove("ok"); $("msg").textContent=""; $("dlg").showModal(); };
+  $("fab").onclick=function(){ S.pos=null; $("loc").classList.remove("ok"); $("msg").textContent=""; $("dlg").showModal(); askLoc(); };
   $("dcancel").onclick=function(){ $("dlg").close(); };
-  $("loc").onclick=function(){
-    if(!navigator.geolocation){ $("msg").textContent="Joylashuv qo'llab-quvvatlanmaydi."; return; }
-    $("loc").textContent="Aniqlanmoqda...";
-    navigator.geolocation.getCurrentPosition(function(p){
-      S.pos={lat:p.coords.latitude,lon:p.coords.longitude}; $("loc").textContent="✅ Joylashuv aniqlandi"; $("loc").classList.add("ok"); $("msg").textContent="";
-    }, function(){ $("loc").textContent="📍 Joylashuvni aniqlash"; $("msg").textContent="Joylashuvga ruxsat bering va qayta urining."; }, {enableHighAccuracy:true,timeout:15000});
-  };
+  $("loc").onclick=askLoc;
+  $("lset").onclick=function(){ var lm=tg&&tg.LocationManager; if(lm) lm.openSettings(); };
+  $("ddc").onclick=function(){ $("dd").close(); };
   $("dok").onclick=function(){
     if(!S.pos){ $("msg").textContent="Avval joylashuvni aniqlang."; return; }
     if($("from").value===$("to").value){ $("msg").textContent="Qayerdan va qayerga bir xil bo'lmasin."; return; }
@@ -159,7 +232,7 @@ label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
     api("/api/post",body).then(function(){ $("dlg").close(); toast("E'lon qilindi ✅"); load(); }).catch(function(e){ $("msg").textContent=e.message; });
   };
 
-  load(); setInterval(function(){ if(!$("dlg").open) load(); }, 20000);
+  load(); setInterval(function(){ if(!$("dlg").open && !$("dd").open) load(); }, 20000);
 })();
 </script>
 </body>

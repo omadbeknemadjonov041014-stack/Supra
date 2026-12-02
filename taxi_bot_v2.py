@@ -77,6 +77,14 @@ def route(x):
     return f"{f} ➜ {t}"
 
 
+def ready_text(role):
+    if role == "driver":
+        return ("✨ <b>Tayyor, haydovchi!</b>\n━━━━━━━━━━━━━━\n🚕 Yo'lingizni e'lon qiling\n👥 Yo'lovchilarni tanlang\n"
+                "📞 Ular bilan bog'laning\n━━━━━━━━━━━━━━\nPastdagi tugmani bosing 👇")
+    return ("✨ <b>Tayyor, yo'lovchi!</b>\n━━━━━━━━━━━━━━\n🔎 Haydovchini tanlang\n📞 U bilan bog'laning\n"
+            "🚖 Yo'lga chiqing\n━━━━━━━━━━━━━━\nPastdagi tugmani bosing 👇")
+
+
 def find_kb(role):
     return open_kb("🔎 Yo'lovchi topish" if role == "driver" else "🔎 Haydovchi topish")
 
@@ -89,7 +97,7 @@ class Reg(StatesGroup):
 @dp.message(CommandStart())
 async def start(m: Message, state: FSMContext):
     await state.clear()
-    await m.answer("Assalomu alaykum! 🚖 <b>Viloyatlararo taksi</b>\n\nSiz kimsiz?",
+    await m.answer("🚖 <b>SUPRA TAXI</b>\n<i>Viloyatlararo yo'l hamrohi</i>\n\n━━━━━━━━━━━━━━\n🛣 Viloyatdan viloyatga\n⚡ Tez va qulay\n📍 Haydovchi yoki yo'lovchi toping\n━━━━━━━━━━━━━━\n\n<b>Siz kimsiz?</b>",
                    reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
                        InlineKeyboardButton(text="🙋 Yo'lovchiman", callback_data="role:passenger"),
                        InlineKeyboardButton(text="🚕 Haydovchiman", callback_data="role:driver")]]))
@@ -108,7 +116,7 @@ async def choose_role(c: CallbackQuery, state: FSMContext):
             keyboard=[[KeyboardButton(text="📱 Raqamni yuborish", request_contact=True)]],
             resize_keyboard=True, one_time_keyboard=True))
     else:
-        await c.message.answer("Tayyor! Pastdagi tugmani bosing 👇", reply_markup=find_kb(role))
+        await c.message.answer(ready_text(role), reply_markup=find_kb(role))
     await c.answer()
 
 
@@ -118,7 +126,7 @@ async def got_phone(m: Message, state: FSMContext):
     await state.clear()
     await m.answer("✅ Raqam saqlandi.", reply_markup=ReplyKeyboardRemove())
     role = q1("SELECT role FROM users WHERE tg_id=?", m.from_user.id)["role"]
-    await m.answer("Endi pastdagi tugmani bosing 👇", reply_markup=find_kb(role))
+    await m.answer(ready_text(role), reply_markup=find_kb(role))
 
 
 async def notify_drivers(oid):

@@ -4,57 +4,131 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Viloyatlararo taksi</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700;800&family=Unbounded:wght@500;700&display=swap" rel="stylesheet">
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
-:root{--bg:#f4f6f5;--card:#fff;--ink:#14213d;--muted:#6b7a86;--line:#e1e7e5;--main:#0e7c86;--on:#fff;--gold:#f2a71b;--bad:#c2412d;
+:root{--bg:#0a0f1f;--card:#121a33;--card2:#1a2550;--ink:#f5f0e6;--muted:#9aa5c8;--line:rgba(255,255,255,.1);--glass:rgba(255,255,255,.06);--main:#27d8c8;--on:#04211f;--gold:#ffbd3d;--bad:#ff7a6b;--r:22px;
   box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1719;--card:#182326;--ink:#eaf1f0;--muted:#8fa2a8;--line:#263438;--main:#2bb3bf;--on:#06292d;--bad:#ff8a76}}
-:root[data-theme="dark"]{--bg:#0f1719;--card:#182326;--ink:#eaf1f0;--muted:#8fa2a8;--line:#263438;--main:#2bb3bf;--on:#06292d;--bad:#ff8a76}
+@media (prefers-color-scheme:light){:root:not([data-theme="dark"]){--bg:#f7f1e5;--card:#fffdf8;--card2:#ffffff;--ink:#171b34;--muted:#667090;--line:rgba(23,27,52,.12);--glass:rgba(23,27,52,.06);--main:#0b8f8a;--on:#fff;--gold:#d98a00;--bad:#c2412d}}
+:root[data-theme="light"]{--bg:#f7f1e5;--card:#fffdf8;--card2:#ffffff;--ink:#171b34;--muted:#667090;--line:rgba(23,27,52,.12);--glass:rgba(23,27,52,.06);--main:#0b8f8a;--on:#fff;--gold:#d98a00;--bad:#c2412d}
 *{box-sizing:border-box}html,body{margin:0}
-body{background:var(--bg);color:var(--ink);font:16px/1.45 "Segoe UI",system-ui,-apple-system,Roboto,sans-serif;min-height:100vh}
-main{max-width:520px;margin:0 auto;padding:16px 14px 90px}
-h1{font:600 20px/1.3 Georgia,serif;margin:0}
-.sub{color:var(--muted);font-size:14px;margin:2px 0 14px}
-.filters{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
-select,input,textarea{width:100%;font:inherit;padding:11px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
-button{font:inherit;font-weight:600;border:0;border-radius:12px;padding:12px 14px;cursor:pointer}
+body{color:var(--ink);font:500 15px/1.5 Manrope,"Segoe UI",system-ui,sans-serif;min-height:100vh;
+  background:radial-gradient(900px 500px at 90% -10%,rgba(39,216,200,.2),transparent 60%),radial-gradient(700px 500px at -15% 25%,rgba(255,189,61,.15),transparent 60%),var(--bg)}
+body::before{content:"";position:fixed;inset:0;pointer-events:none;opacity:.6;background:repeating-conic-gradient(from 45deg,transparent 0 25%,rgba(128,140,190,.05) 0 50%) 0 0/48px 48px}
+main{position:relative;max-width:520px;margin:0 auto;padding:18px 14px 110px}
+.hero{position:relative;padding:8px 0 4px;overflow:hidden}
+.tile{position:absolute;right:-26px;top:-18px;width:150px;height:150px;color:var(--gold);opacity:.55;animation:spin 50s linear infinite}
+.kick{font:700 11px Unbounded,sans-serif;letter-spacing:.3em;color:var(--main);margin:0 0 6px}
+h1{font:700 25px/1.2 Unbounded,sans-serif;margin:0;max-width:75%}
+.sub{color:var(--muted);font-size:14px;margin:6px 0 0;max-width:80%}
+.roadline{height:4px;margin:16px 0 16px;border-radius:4px;background:repeating-linear-gradient(90deg,var(--gold) 0 18px,transparent 18px 34px);background-size:34px 4px;animation:dash 1s linear infinite}
+.filters{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px}
+select,input,textarea{width:100%;font:600 15px Manrope,sans-serif;padding:12px;border-radius:14px;border:1px solid var(--line);background-color:var(--glass);color:var(--ink)}
+select{appearance:none;-webkit-appearance:none;padding-right:34px;background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);background-position:calc(100% - 19px) 52%,calc(100% - 14px) 52%;background-size:5px 5px;background-repeat:no-repeat}
+select option{background:var(--card);color:var(--ink)}
+button{font:700 15px Manrope,sans-serif;border:0;border-radius:15px;padding:13px 15px;cursor:pointer;transition:transform .15s,filter .15s}
+button:active{transform:scale(.97)}
 button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
-.primary{background:var(--main);color:var(--on)}.ghost{background:var(--card);color:var(--ink);border:1px solid var(--line)}
-.mine{background:var(--main);color:var(--on);border-radius:16px;padding:14px;margin-bottom:14px}
-.mine b{display:block;font-size:17px}.mine .ghost{margin-top:10px;background:transparent;color:var(--on);border-color:currentColor;padding:8px 12px}
-.card{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--gold);border-radius:14px;padding:14px;margin-bottom:10px}
-.route{font:600 17px/1.3 Georgia,serif}
-.meta{color:var(--muted);font-size:14px;margin-top:4px}
-.price{font-weight:700;float:right}
+.primary{background:linear-gradient(135deg,var(--main),#8af5b8);color:var(--on)}
+.ghost{background:var(--glass);color:var(--ink);border:1px solid var(--line)}
+.mine{position:relative;overflow:hidden;background:linear-gradient(135deg,#0f7f86,#17387a 75%);color:#fff;border-radius:var(--r);padding:16px;margin-bottom:16px;box-shadow:0 12px 30px rgba(0,0,0,.3);animation:rise .6s both}
+.mine>b{display:block;font:700 15px Unbounded,sans-serif;margin-bottom:6px}
+.mine .ghost{margin-top:12px;background:rgba(255,255,255,.12);color:#fff;border-color:rgba(255,255,255,.35);padding:9px 14px}
+.mine .ttl{color:rgba(255,255,255,.8)}.mine .bar{background:rgba(255,255,255,.2)}
+.mine .pn span{color:rgba(255,255,255,.78)}.mine .pt i{background:#17387a}.mine .pt:not(.b)::before{border-color:rgba(255,255,255,.4)}
+.card{position:relative;background:linear-gradient(160deg,var(--card2),var(--card));border:1px solid var(--line);border-radius:var(--r);padding:14px 14px 12px 18px;margin-bottom:12px;overflow:hidden;box-shadow:0 8px 24px rgba(0,0,0,.18);animation:rise .6s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--i,0)*80ms)}
+.card::before{content:"";position:absolute;left:0;top:0;bottom:0;width:5px;background:linear-gradient(var(--gold),var(--main))}
+.card.tap{cursor:pointer;transition:transform .15s}.card.tap:active{transform:scale(.985)}
+.card.tap::after{content:"Batafsil ›";display:block;margin-top:10px;color:var(--main);font-weight:800;font-size:13px}
 .card button{margin-top:10px;width:100%}
-.empty{color:var(--muted);text-align:center;padding:30px 10px}
-.fab{position:fixed;left:14px;right:14px;bottom:calc(14px + env(safe-area-inset-bottom,0px));max-width:492px;margin:0 auto;padding:15px;font-size:17px;box-shadow:0 4px 14px rgba(0,0,0,.25)}
-dialog{border:0;border-radius:18px;padding:18px;width:min(94vw,480px);background:var(--card);color:var(--ink)}
-dialog::backdrop{background:rgba(0,0,0,.5)}
-dialog h2{font:600 18px Georgia,serif;margin:0 0 12px}
-label{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
+.ttl{font-size:12px;color:var(--muted);margin-bottom:8px;max-width:62%}
+.bar{height:3px;border-radius:3px;background:var(--line);margin-top:5px;overflow:hidden}
+.bar span{display:block;height:100%;border-radius:3px;background:linear-gradient(90deg,var(--main),var(--gold))}
+.price{position:absolute;right:12px;top:10px;font:700 13px Unbounded,sans-serif;background:rgba(255,189,61,.16);color:var(--gold);padding:6px 11px;border-radius:999px}
+.rv{margin:2px 0 4px}.pt{display:flex;gap:12px;position:relative;padding-bottom:13px}.pt.b{padding-bottom:0}
+.pt i{flex:none;width:13px;height:13px;margin-top:5px;border-radius:50%;border:3px solid var(--main);background:var(--card);z-index:1}
+.pt.b i{border-color:var(--gold)}
+.pt:not(.b)::before{content:"";position:absolute;left:5px;top:19px;bottom:-3px;border-left:2px dashed rgba(140,150,190,.5)}
+.pn b{display:block;font:500 14px/1.3 Unbounded,sans-serif}.pn span{display:block;color:var(--muted);font-size:13px}
+.chip{display:inline-block;margin:8px 6px 0 0;padding:5px 11px;border-radius:999px;background:var(--glass);border:1px solid var(--line);font-size:13px;font-weight:700}
+.empty{color:var(--muted);text-align:center;padding:34px 10px}.empty::before{content:"🚖";display:block;font-size:46px;animation:bob 2s ease-in-out infinite}
+.fab{position:fixed;left:14px;right:14px;bottom:calc(14px + env(safe-area-inset-bottom,0px));max-width:492px;margin:0 auto;padding:16px;font:700 14px Unbounded,sans-serif;border-radius:20px;background:linear-gradient(135deg,var(--gold),#ff8f3d);color:#2a1700;box-shadow:0 12px 30px rgba(255,140,40,.4)}
+.fab::after{content:"";position:absolute;inset:0;border-radius:inherit;border:2px solid var(--gold);animation:pulse 2.2s infinite;pointer-events:none}
+dialog{border:1px solid var(--line);border-bottom:0;border-radius:28px 28px 0 0;padding:20px 18px calc(18px + env(safe-area-inset-bottom,0px));width:100%;max-width:520px;margin:auto auto 0;background:var(--card);color:var(--ink);max-height:92vh;overflow:auto}
+dialog[open]{animation:sheet .4s cubic-bezier(.2,.9,.2,1)}
+dialog::backdrop{background:rgba(3,6,18,.6);backdrop-filter:blur(4px)}
+dialog h2{font:700 17px Unbounded,sans-serif;margin:0 0 12px}
+label{display:block;font-size:12px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin:12px 0 5px}
 .row{display:flex;gap:8px;margin-top:16px}.row button{flex:1}
-.loc{width:100%;margin-top:4px}.loc.ok{background:var(--main);color:var(--on)}
-#msg{color:var(--bad);font-size:14px;min-height:20px;margin-top:8px}
-#toast{position:fixed;top:calc(12px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;z-index:9;display:none;max-width:90vw}
-.card.tap{cursor:pointer}.card.tap::after{content:"Batafsil ›";display:block;margin-top:8px;color:var(--main);font-weight:600;font-size:14px}
-a.btn{display:block;text-align:center;text-decoration:none;border-radius:12px;padding:12px 14px;font-weight:600;margin-top:10px}
-.det div{padding:7px 0;border-bottom:1px solid var(--line)}.det small{color:var(--muted);display:block;font-size:13px}
-.ttl{font-size:12px;color:var(--muted);margin-bottom:4px}.mine .ttl{color:inherit;opacity:.85}
+.loc{width:100%;margin-top:4px}.loc.ok{background:linear-gradient(135deg,var(--main),#8af5b8);color:var(--on)}
+#msg{color:var(--bad);font-size:14px;min-height:20px;margin-top:8px;font-weight:700}
+a.btn{display:block;text-align:center;text-decoration:none;border-radius:15px;padding:13px 14px;font-weight:800;margin-top:10px}
+.det div{background:var(--glass);border-radius:14px;padding:9px 12px;margin-bottom:8px}.det small{display:block;color:var(--muted);font-size:12px}.det span{font-weight:700}
+.meta{color:var(--muted);font-size:14px;margin-top:6px}
+#toast{position:fixed;top:calc(12px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);background:var(--gold);color:#2a1700;font-weight:800;padding:11px 18px;border-radius:16px;z-index:9;display:none;max-width:90vw;box-shadow:0 8px 24px rgba(0,0,0,.35)}
+.ver{text-align:center;color:var(--muted);font-size:12px;margin-top:20px}
 [hidden]{display:none!important}
+#splash{position:fixed;inset:0;z-index:99;display:flex;flex-direction:column;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 30%,#18296a,#070b1a 72%);color:#fff;transition:opacity .6s,visibility .6s,transform .6s}
+#splash.hide{opacity:0;visibility:hidden;transform:scale(1.07)}
+#splash svg{width:min(94vw,440px);height:auto;overflow:visible}
+.star{fill:#fff;animation:tw 1.6s ease-in-out infinite alternate}
+.ln{stroke-dasharray:7 9;animation:dash2 .8s linear infinite}
+.logo{display:flex;font:700 clamp(34px,12vw,58px) Unbounded,sans-serif;letter-spacing:.07em;margin-top:8px}
+.logo span{opacity:0;transform:translateY(26px) rotate(7deg);animation:pop .7s cubic-bezier(.2,1.4,.4,1) forwards;background:linear-gradient(180deg,#fff,#ffcf70);-webkit-background-clip:text;background-clip:text;color:transparent}
+.tag{opacity:0;animation:fade .9s 1.5s forwards;color:#cbd5ff;letter-spacing:.28em;font-size:11px;font-weight:800;text-transform:uppercase;margin:8px 0 0}
+.skip{position:absolute;bottom:calc(24px + env(safe-area-inset-bottom,0px));color:#8fa0d8;font-size:12px;opacity:0;animation:fade .6s 1.2s forwards}
+@keyframes rise{from{opacity:0;transform:translateY(24px) scale(.97)}to{opacity:1;transform:none}}
+@keyframes sheet{from{transform:translateY(100%)}to{transform:none}}
+@keyframes pulse{0%{transform:scale(1);opacity:.8}100%{transform:scale(1.07,1.35);opacity:0}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes dash{to{background-position:34px 0}}
+@keyframes dash2{to{stroke-dashoffset:-16}}
+@keyframes tw{from{opacity:.15}to{opacity:1}}
+@keyframes pop{to{opacity:1;transform:none}}
+@keyframes fade{to{opacity:1}}
+@keyframes bob{50%{transform:translateY(-8px)}}
+@media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;animation-iteration-count:1!important}#splash{display:none}}
 </style>
 </head>
 <body>
+<div id="splash" aria-hidden="true">
+  <svg viewBox="0 0 400 230">
+    <g id="stars"></g>
+    <circle cx="322" cy="48" r="20" fill="#ffd98a"/><circle cx="330" cy="43" r="18" fill="#18296a"/>
+    <polygon points="0,170 60,105 105,150 160,92 220,150 275,110 335,155 400,120 400,230 0,230" fill="#0f1a45"/>
+    <polygon points="0,195 70,140 130,178 200,128 270,180 330,150 400,185 400,230 0,230" fill="#0a1236"/>
+    <path id="rd" d="M20 205 C110 160 150 222 225 182 S335 128 380 145" fill="none" stroke="#1b2552" stroke-width="15" stroke-linecap="round"/>
+    <path d="M20 205 C110 160 150 222 225 182 S335 128 380 145" class="ln" fill="none" stroke="#ffbd3d" stroke-width="1.6"/>
+    <g fill="#27d8c8"><circle cx="20" cy="205" r="5"/><circle cx="380" cy="145" r="5"/></g>
+    <g fill="#cbd5ff" font-size="9" font-weight="700" font-family="Manrope,sans-serif"><text x="6" y="224">Toshkent</text><text x="340" y="164">Samarqand</text></g>
+    <g>
+      <path d="M0 0 L40 -9 L40 9 Z" fill="#fff6c8" opacity=".14"/>
+      <rect x="-13" y="-5" width="26" height="9" rx="3.5" fill="#ffbd3d"/><rect x="-7" y="-10" width="13" height="6" rx="2.5" fill="#ffd36e"/>
+      <rect x="-4" y="-13" width="7" height="3" rx="1" fill="#fff"/>
+      <circle cx="-7" cy="5" r="2.8" fill="#111"/><circle cx="7" cy="5" r="2.8" fill="#111"/>
+      <animateMotion dur="2.4s" begin="0.2s" rotate="auto" fill="freeze" keyPoints="0;1" keyTimes="0;1" calcMode="spline" keySplines=".3 0 .3 1"><mpath href="#rd"/></animateMotion>
+    </g>
+  </svg>
+  <div class="logo" aria-label="Supra"></div>
+  <p class="tag">Viloyatlararo yo'l hamrohi</p>
+  <div class="skip">Davom etish uchun bosing</div>
+</div>
 <main>
-  <h1 id="title">Taksi</h1>
-  <p class="sub" id="sub"></p>
+  <header class="hero">
+    <svg class="tile" viewBox="0 0 100 100" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.4"><rect x="22" y="22" width="56" height="56"/><rect x="22" y="22" width="56" height="56" transform="rotate(45 50 50)"/><circle cx="50" cy="50" r="19"/><circle cx="50" cy="50" r="7"/><circle cx="50" cy="50" r="40" stroke-dasharray="2 4"/></g></svg>
+    <p class="kick">SUPRA TAXI</p>
+    <h1 id="title">Taksi</h1>
+    <p class="sub" id="sub"></p>
+    <div class="roadline"></div>
+  </header>
   <div id="mine"></div>
   <div class="filters">
     <select id="fFrom" aria-label="Qayerdan"></select>
     <select id="fTo" aria-label="Qayerga"></select>
   </div>
   <div id="list"></div>
-  <p class="sub" style="text-align:center;margin-top:18px">Versiya 4</p>
+  <p class="ver">Supra Taxi · versiya 5</p>
 </main>
 <button class="primary fab" id="fab" hidden></button>
 
@@ -78,6 +152,19 @@ a.btn{display:block;text-align:center;text-decoration:none;border-radius:12px;pa
 <dialog id="dd"><h2 id="ddt">Haydovchi</h2><div class="det" id="ddb"></div><div id="dda"></div><div class="row"><button class="ghost" id="ddc" type="button">Yopish</button></div></dialog>
 <div id="toast"></div>
 
+<script>
+(function(){
+  var s=document.getElementById("splash"), L=s.querySelector(".logo");
+  "SUPRA".split("").forEach(function(ch,i){ var e=document.createElement("span"); e.textContent=ch; e.style.animationDelay=(0.9+i*0.1)+"s"; L.appendChild(e); });
+  var st=document.getElementById("stars");
+  for(var i=0;i<34;i++){ var c=document.createElementNS("http://www.w3.org/2000/svg","circle");
+    c.setAttribute("cx",Math.random()*400); c.setAttribute("cy",Math.random()*115); c.setAttribute("r",(Math.random()*1.3+.3).toFixed(2));
+    c.setAttribute("class","star"); c.style.animationDelay=(Math.random()*2).toFixed(2)+"s"; st.appendChild(c); }
+  var done=false;
+  function hide(){ if(done) return; done=true; s.classList.add("hide"); setTimeout(function(){ s.remove(); },700); }
+  setTimeout(hide,3200); s.onclick=hide;
+})();
+</script>
 <script>
 (function(){
   var tg = window.Telegram && window.Telegram.WebApp;
@@ -119,13 +206,23 @@ a.btn{display:block;text-align:center;text-decoration:none;border-radius:12px;pa
 
   function leftTxt(s){ var h=Math.floor(s/3600), m=Math.floor(s%3600/60); return "⏳ "+(h?h+" soat ":"")+m+" daq qoldi"; }
 
+  function ttlEl(s){ var w=el("div","ttl",leftTxt(s)), bar=el("div","bar"), i=el("span"); i.style.width=Math.min(100,Math.max(2,s/864))+"%"; bar.appendChild(i); w.appendChild(bar); return w; }
+  function chip(t){ return el("span","chip",t); }
+  function rtv(x){
+    var w=el("div","rv");
+    [[x.from_r,x.from_d],[x.to_r,x.to_d]].forEach(function(p,i){
+      var n=el("div","pt"+(i?" b":"")), t=el("div","pn"); n.appendChild(el("i"));
+      t.appendChild(el("b","",p[0])); if(p[1]) t.appendChild(el("span","",p[1])); n.appendChild(t); w.appendChild(n); });
+    return w;
+  }
+
   function renderMine(m){
     var box=$("mine"); box.innerHTML=""; if(!m) return;
-    var c=el("div","mine"); var drv=S.role==="driver";
-    if(drv || m.status!=="confirmed") c.appendChild(el("div","ttl",leftTxt(m.left)));
+    var c=el("div","mine"), drv=S.role==="driver";
+    if(drv || m.status!=="confirmed") c.appendChild(ttlEl(m.left));
     c.appendChild(el("b","",drv ? "Mening yo'lim" : "Mening buyurtmam"));
-    c.appendChild(el("div","", rt(m)));
-    c.appendChild(el("div","", drv ? m.car+" · "+m.seats+" o'rin · "+fmt(m.price)+" so'm" : m.people+" kishi · "+(STATUS[m.status]||"")));
+    c.appendChild(rtv(m));
+    c.appendChild(chip(drv ? "🚗 "+m.car+" · "+m.seats+" o'rin · "+fmt(m.price)+" so'm" : "👥 "+m.people+" kishi · "+(STATUS[m.status]||"")));
     var b=el("button","ghost", drv ? "Yo'lni yopish" : "Buyurtmani bekor qilish");
     b.onclick=function(){ api("/api/close",{}).then(function(){ toast("Yopildi"); load(); }).catch(function(e){ toast(e.message); }); };
     c.appendChild(b); box.appendChild(c);
@@ -134,23 +231,20 @@ a.btn{display:block;text-align:center;text-decoration:none;border-radius:12px;pa
   function renderList(items){
     var box=$("list"); box.innerHTML="";
     if(!items.length){ box.appendChild(el("div","empty", S.role==="driver" ? "Hozircha yo'lovchi yo'q. Birozdan so'ng yangilang." : "Hozircha haydovchi yo'q.")); return; }
-    items.forEach(function(it){
-      var c=el("div","card tap");
-      c.appendChild(el("div","ttl",leftTxt(it.left)));
+    items.forEach(function(it,i){
+      var c=el("div","card tap"); c.style.setProperty("--i",i);
+      c.appendChild(ttlEl(it.left));
       if(S.role==="driver"){
         c.onclick=function(){ showPassenger(it.id); };
-        c.appendChild(el("div","route", rt(it)));
-        c.appendChild(el("div","meta","👥 "+it.people+" kishi"));
-        if(it.comment) c.appendChild(el("div","meta","💬 "+it.comment));
+        c.appendChild(rtv(it)); c.appendChild(chip("👥 "+it.people+" kishi"));
+        if(it.comment) c.appendChild(chip("💬 "+it.comment));
         var b=el("button","primary","✅ Buyurtmani olish");
         b.onclick=function(e){ e.stopPropagation(); takeOrder(it.id,b); };
         c.appendChild(b);
       } else {
         c.onclick=function(){ showDriver(it.id); };
-        c.appendChild(el("span","price", fmt(it.price)+" so'm"));
-        c.appendChild(el("div","route", rt(it)));
-        c.appendChild(el("div","meta","🚗 "+it.car));
-        c.appendChild(el("div","meta","👤 "+it.name+" · bo'sh o'rin: "+it.seats));
+        c.appendChild(el("span","price",fmt(it.price)+" so'm"));
+        c.appendChild(rtv(it)); c.appendChild(chip("🚗 "+it.car)); c.appendChild(chip("💺 "+it.seats+" o'rin")); c.appendChild(chip("👤 "+it.name));
       }
       box.appendChild(c);
     });
